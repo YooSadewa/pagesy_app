@@ -1,16 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-// import '../features/auth/presentation/pages/login_page.dart';
-// import '../features/books/presentation/pages/book_list_page.dart';
+import '../features/home/presentation/home_screen.dart';
+import '../features/book/presentation/book_search_screen.dart';
+import '../features/reading_session/presentation/reading_session_screen.dart';
+import '../features/reading_session/presentation/reading_summary_screen.dart';
 
-final routerProvider = Provider<GoRouter>((ref) {
+final routerProvider = Provider<GoRouter>((routerRef) {
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/home', // Pastikan ini sesuai
     routes: [
-      // GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
-      // GoRoute(path: '/books', builder: (_, __) => const BookListPage()),
+      GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+      GoRoute(
+        path: '/search',
+        builder: (context, state) => const BookSearchScreen(),
+      ),
+      GoRoute(
+        path: '/session',
+        builder: (context, state) => const ReadingSessionScreen(),
+      ),
+      GoRoute(
+        path: '/summary',
+        builder: (context, state) => const ReadingSummaryScreen(),
+      ),
     ],
-    // TODO: tambahkan redirect (auth guard) berdasarkan token.
   );
 });
