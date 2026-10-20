@@ -4,28 +4,26 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/network/graphql_client.dart';
-import 'router.dart';
+import '../features/home/presentation/home_screen.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(routerProvider);
     final clientNotifier = ref.watch(graphQLClientProvider);
 
-    // Dibungkus di sini agar semua halaman bisa mengakses koneksi GraphQL
     return GraphQLProvider(
       client: clientNotifier,
-      child: MaterialApp.router(
+      child: MaterialApp(
         title: 'Pagesy',
         debugShowCheckedModeBanner: false,
-        routerConfig: router,
         theme: ThemeData(
           scaffoldBackgroundColor: AppColors.background,
           primaryColor: AppColors.primary,
           useMaterial3: true,
         ),
+        home: const HomeScreen(), // <-- Halaman awal Note perlu perbaikan karena perlu login
       ),
     );
   }

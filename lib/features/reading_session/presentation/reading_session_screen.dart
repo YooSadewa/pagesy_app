@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:pagesy_frontend/features/book/presentation/book_search_screen.dart';
-import 'package:pagesy_frontend/features/home/presentation/home_screen.dart';
+
+import '../../../core/navigation/app_navigation.dart';
+import '../../../core/widgets/app_bottom_nav_bar.dart';
 
 import '../../../../core/constants/app_colors.dart';
 
-class ReadingSessionScreen extends StatefulWidget {
-  const ReadingSessionScreen({super.key});
+class SessionScreen extends StatefulWidget {
+  const SessionScreen({super.key});
 
   @override
-  State<ReadingSessionScreen> createState() => _ReadingSessionScreenState();
+  State<SessionScreen> createState() => _SessionScreenState();
 }
 
-class _ReadingSessionScreenState extends State<ReadingSessionScreen> {
+class _SessionScreenState extends State<SessionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -41,7 +42,7 @@ class _ReadingSessionScreenState extends State<ReadingSessionScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: _buildBottomNavigationBar(context, 2),
+      bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.session),
     );
   }
 
@@ -410,84 +411,6 @@ class _ReadingSessionScreenState extends State<ReadingSessionScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildBottomNavigationBar(BuildContext context, int currentIndex) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border, width: 0.5)),
-      ),
-      child: BottomNavigationBar(
-        currentIndex: currentIndex,
-        onTap: (index) {
-          if (currentIndex == index) return;
-
-          if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (context) => const HomeScreen()),
-            );
-          } else if (index == 1) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (context) => const BookSearchScreen()),
-            );
-          } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const ReadingSessionScreen(),
-              ),
-            );
-          }
-          // Tambahkan untuk index 3 atau 4 jika ada
-        },
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.textMuted,
-        selectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 11,
-        ),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
-        items: [
-          BottomNavigationBarItem(
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                color: currentIndex == 0
-                    ? AppColors.primary
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                Icons.menu_book_rounded,
-                color: currentIndex == 0 ? Colors.white : AppColors.textMuted,
-              ),
-            ),
-            label: 'Beranda',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.search_rounded),
-            label: 'Cari',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.timer_outlined),
-            label: 'Sesi',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline_rounded),
-            label: 'Teman',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'Profil',
-          ),
-        ],
-      ),
     );
   }
 }
