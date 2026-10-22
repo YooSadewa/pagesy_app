@@ -1,23 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:graphql_flutter/graphql_flutter.dart';
 
-import '../core/theme/app_theme.dart';
-import 'router.dart';
+import '../core/constants/app_colors.dart';
+import '../core/network/graphql_client.dart';
+import '../features/home/presentation/home_screen.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(routerProvider);
+    final clientNotifier = ref.watch(graphQLClientProvider);
 
-    return MaterialApp.router(
-      title: 'Pagesy',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      routerConfig: router,
+    return GraphQLProvider(
+      client: clientNotifier,
+      child: MaterialApp(
+        title: 'Pagesy',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          scaffoldBackgroundColor: AppColors.background,
+          primaryColor: AppColors.primary,
+          useMaterial3: true,
+        ),
+        home: const HomeScreen(), // <-- Halaman awal Note perlu perbaikan karena perlu login
+      ),
     );
   }
 }
