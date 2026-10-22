@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/navigation/app_navigation.dart';
-import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../../core/navigation/app_navigation.dart';
+import '../../../../core/widgets/app_bottom_nav_bar.dart';
 
-import '../../../../core/constants/app_colors.dart';
+import '../../../../../core/constants/app_colors.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});

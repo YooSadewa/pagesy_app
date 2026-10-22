@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/home/presentation/home_screen.dart';
-import '../../features/book/presentation/book_search_screen.dart';
+import '../../features/books/presentation/pages/book_search_screen.dart';
 import '../../features/reading_session/presentation/reading_session_screen.dart';
 
 import '../../features/friends/presentation/friends_list_screen.dart';
