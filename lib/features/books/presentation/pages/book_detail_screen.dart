@@ -62,7 +62,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Resolve dynamic data with fallback to default design values
     final title = widget.book?.title ?? widget.title ?? 'Filosofi Teras';
     final subtitle = widget.subtitle ??
         'Filsafat Yunani-Romawi Kuno Untuk Mental Tangguh Masa Kini';
@@ -96,6 +95,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 'mengawang-awang, Filosofi Teras justru bersifat praktis dan '
                 'relevan dengan kehidupan Generasi Milenial dan Gen-Z masa kini.');
 
+    final coverUrl = widget.coverUrl ??
+        (widget.book?.coverId.isNotEmpty == true
+            ? 'https://covers.openlibrary.org/b/id/${widget.book!.coverId}-L.jpg'
+            : null);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: _buildAppBar(context, title),
@@ -107,11 +111,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           children: [
             const SizedBox(height: 12),
 
-            // 1. 3D Book Mockup Cover
-            const BookCover3D(),
+            BookCover3D(
+              coverUrl: coverUrl,
+              title: title,
+            ),
             const SizedBox(height: 24),
 
-            // 2. Header Info (Tags, Rating, Title, Subtitle, Author & Year)
             BookHeaderInfo(
               title: title,
               subtitle: subtitle,
@@ -124,7 +129,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             ),
             const SizedBox(height: 24),
 
-            // 3. Reading Progress Card
             BookReadingProgressCard(
               currentPage: currentPage,
               totalPage: totalPage,
@@ -132,11 +136,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             ),
             const SizedBox(height: 24),
 
-            // 4. Tentang Buku Section
             BookAboutSection(description: description),
             const SizedBox(height: 24),
 
-            // 5. Detail & Spesifikasi Edisi Section
             BookSpecificationsSection(
               isbn13: isbn13,
               isbn10: isbn10,
@@ -159,7 +161,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     );
   }
 
-  // --- APP BAR ---
   PreferredSizeWidget _buildAppBar(BuildContext context, String title) {
     return AppBar(
       backgroundColor: AppColors.background,

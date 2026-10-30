@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+import 'book_cover_image.dart';
 
 class BookCover3D extends StatelessWidget {
   final double width;
   final double height;
+  final String? coverUrl;
+  final String? title;
 
   const BookCover3D({
     super.key,
     this.width = 170,
     this.height = 245,
+    this.coverUrl,
+    this.title,
   });
 
   @override
@@ -48,20 +53,51 @@ class BookCover3D extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Book cover base gradient (clean white-pearl hardcover)
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      Color(0xFFE4E0D9),
-                      Color(0xFFF3EFE9),
-                      Color(0xFFFBF9F5),
-                      Colors.white,
-                      Color(0xFFF5F2EB),
-                    ],
-                    stops: [0.0, 0.08, 0.15, 0.96, 1.0],
+              // Cover image or base gradient
+              if (coverUrl != null && coverUrl!.isNotEmpty)
+                BookCoverImage(
+                  imageUrl: coverUrl,
+                  width: width,
+                  height: height,
+                  fit: BoxFit.cover,
+                  fallbackTitle: title,
+                  borderRadius: BorderRadius.zero,
+                )
+              else
+                Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Color(0xFFE4E0D9),
+                        Color(0xFFF3EFE9),
+                        Color(0xFFFBF9F5),
+                        Colors.white,
+                        Color(0xFFF5F2EB),
+                      ],
+                      stops: [0.0, 0.08, 0.15, 0.96, 1.0],
+                    ),
+                  ),
+                ),
+
+              // Spine subtle shadow overlay across left side
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 18,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Color(0x33000000),
+                        Color(0x05000000),
+                        Color(0x00000000),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -78,9 +114,9 @@ class BookCover3D extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Color(0x14000000),
-                        Color(0x26000000),
-                        Color(0x14000000),
+                        Color(0x28000000),
+                        Color(0x40000000),
+                        Color(0x28000000),
                       ],
                     ),
                   ),
@@ -94,7 +130,7 @@ class BookCover3D extends StatelessWidget {
                 bottom: 0,
                 child: Container(
                   width: 1.5,
-                  color: const Color(0x99FFFFFF),
+                  color: const Color(0x66FFFFFF),
                 ),
               ),
 
@@ -110,8 +146,8 @@ class BookCover3D extends StatelessWidget {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [
-                        Color(0x0A000000),
-                        Color(0x1F000000),
+                        Color(0x15000000),
+                        Color(0x35000000),
                       ],
                     ),
                   ),
@@ -124,14 +160,14 @@ class BookCover3D extends StatelessWidget {
                 left: 0,
                 right: 0,
                 height: 1.5,
-                child: Container(color: const Color(0xCCFFFFFF)),
+                child: Container(color: const Color(0x88FFFFFF)),
               ),
               Positioned(
                 bottom: 0,
                 left: 0,
                 right: 0,
                 height: 1.5,
-                child: Container(color: const Color(0x14000000)),
+                child: Container(color: const Color(0x25000000)),
               ),
             ],
           ),

@@ -4,6 +4,8 @@ import '../../../../core/navigation/app_navigation.dart';
 import '../../../../core/widgets/app_bottom_nav_bar.dart';
 
 import '../../../../../core/constants/app_colors.dart';
+import '../widgets/book_cover_image.dart';
+import 'book_detail_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -292,25 +294,39 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // --- CARD 1: SEDANG DIBACA ---
   Widget _buildBookCard1() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const BookDetailScreen(
+              title: 'Sapiens: Riwayat Singkat Umat Manusia',
+              author: 'Yuval Noah Harari',
+              totalPage: 512,
+              currentPage: 120,
+              coverUrl: 'https://covers.openlibrary.org/b/isbn/9780062316097-M.jpg',
+            ),
+          ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
       child: Column(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
+              const BookCoverImage(
+                imageUrl: 'https://covers.openlibrary.org/b/isbn/9780062316097-M.jpg',
                 width: 75,
                 height: 110,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE5E0DA),
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                fallbackTitle: 'Sapiens',
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -475,30 +491,45 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
-    );
+    ),
+  );
   }
 
   // --- CARD 2: BUKU BARU ---
   Widget _buildBookCard2() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const BookDetailScreen(
+              title: 'Homo Deus: Masa Depan Umat Manusia',
+              author: 'Yuval Noah Harari',
+              totalPage: 448,
+              currentPage: 0,
+              coverUrl: 'https://covers.openlibrary.org/b/isbn/9780062464316-M.jpg',
+            ),
+          ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
       child: Column(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
+              const BookCoverImage(
+                imageUrl: 'https://covers.openlibrary.org/b/isbn/9780062464316-M.jpg',
                 width: 75,
                 height: 110,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE5E0DA),
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                fallbackTitle: 'Homo Deus',
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -615,30 +646,45 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
-    );
+    ),
+  );
   }
 
   // --- CARD 3: SELESAI ---
   Widget _buildBookCard3() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const BookDetailScreen(
+              title: '21 Lessons for the 21st Century',
+              author: 'Yuval Noah Harari',
+              totalPage: 372,
+              currentPage: 372,
+              coverUrl: 'https://covers.openlibrary.org/b/isbn/9780525512172-M.jpg',
+            ),
+          ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
       child: Column(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
+              const BookCoverImage(
+                imageUrl: 'https://covers.openlibrary.org/b/isbn/9780525512172-M.jpg',
                 width: 75,
                 height: 110,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE5E0DA),
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                fallbackTitle: '21 Lessons',
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -784,6 +830,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
-    );
+    ),
+  );
   }
 }
