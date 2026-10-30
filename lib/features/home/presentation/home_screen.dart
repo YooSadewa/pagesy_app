@@ -6,6 +6,7 @@ import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../books/presentation/widgets/book_cover_image.dart';
+import '../../reading_session/data/reading_session_manager.dart';
 
 // 1. Query GraphQL dengan Parameter Variabel userId
 const String getHomeDataQuery = r"""
@@ -124,6 +125,22 @@ final Map<String, dynamic> mockHomeData = {
 
 class _HomeScreenState extends State<HomeScreen> {
   @override
+  void initState() {
+    super.initState();
+    ReadingSessionManager.instance.addListener(_onStateChanged);
+  }
+
+  @override
+  void dispose() {
+    ReadingSessionManager.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     // 1. Jika mode static aktif, langsung gunakan static data
     if (useMockData) {
@@ -178,8 +195,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final recommendations = data['recommendations'] as List? ?? [];
 
     final userName = user?['name'] ?? 'Bima';
-    final currentStreak = streak?['currentStreak'] ?? 0;
-    final revivalQuota = streak?['revivalQuotaRemaining'] ?? 3;
+    final currentStreak = ReadingSessionManager.instance.currentStreak;
+    final revivalQuota = ReadingSessionManager.instance.revivalQuotaRemaining;
+    final isCompletedToday = ReadingSessionManager.instance.isStreakCompletedToday;
 
     // Ambil buku yang sedang dibaca pertama (jika ada)
     final activeReadingBook = readingBooks.isNotEmpty
@@ -202,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 16),
 
               // 2. Reading Streak Card (Dinamis)
-              _buildStreakCard(currentStreak, revivalQuota),
+              _buildStreakCard(currentStreak, revivalQuota, isCompletedToday),
               const SizedBox(height: 20),
 
               // 3. Currently Reading Section (Dinamis dari Tabel user_books)
@@ -317,7 +335,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildStreakCard(int currentStreak, int revivalQuota) {
+  Widget _buildStreakCard(
+    int currentStreak,
+    int revivalQuota,
+    bool isCompletedToday,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -366,23 +388,33 @@ class _HomeScreenState extends State<HomeScreen> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.streakGreenBg,
+                          color: isCompletedToday
+                              ? AppColors.streakGreenBg
+                              : AppColors.tagOrangeBg,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
-                          children: const [
+                          children: [
                             Icon(
-                              Icons.check_circle,
+                              isCompletedToday
+                                  ? Icons.check_circle
+                                  : Icons.local_fire_department,
                               size: 12,
-                              color: AppColors.streakGreen,
+                              color: isCompletedToday
+                                  ? AppColors.streakGreen
+                                  : AppColors.primary,
                             ),
-                            SizedBox(width: 4),
+                            const SizedBox(width: 4),
                             Text(
-                              'Streak Hidup',
+                              isCompletedToday
+                                  ? 'Streak Hari Ini Aman'
+                                  : 'Target 10 Mnt Hari Ini',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.streakGreen,
+                                color: isCompletedToday
+                                  ? AppColors.streakGreen
+                                  : AppColors.primary,
                               ),
                             ),
                           ],
@@ -391,9 +423,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Tetap jaga konsistensi membaca harianmu',
-                    style: TextStyle(
+                  Text(
+                    isCompletedToday
+                        ? 'Hebat! Target membaca harianmu sudah terpenuhi.'
+                        : 'Buka sesi baca minimal 10 menit untuk menjaga streakmu!',
+                    style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
                     ),

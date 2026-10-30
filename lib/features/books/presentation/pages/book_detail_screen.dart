@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_color.dart';
+import '../../../reading_session/data/reading_session_manager.dart';
 import '../../../reading_session/presentation/reading_session_screen.dart';
 import '../../data/book_model.dart';
 import '../widgets/book_about_section.dart';
@@ -242,6 +243,23 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   void _navigateToSessionScreen(BuildContext context) {
+    final title = widget.book?.title ?? widget.title ?? 'Filosofi Teras';
+    final author = widget.author ?? 'Henry Manampiring';
+    final totalPage = widget.book?.pageCount ?? widget.totalPage ?? 320;
+    final currentPage = widget.currentPage ?? 142;
+    final coverUrl = widget.coverUrl ??
+        (widget.book?.coverId.isNotEmpty == true
+            ? 'https://covers.openlibrary.org/b/id/${widget.book!.coverId}-L.jpg'
+            : '');
+
+    ReadingSessionManager.instance.startSession(
+      title: title,
+      author: author,
+      coverUrl: coverUrl,
+      startPage: currentPage,
+      totalPage: totalPage,
+    );
+
     Navigator.push(
       context,
       MaterialPageRoute(
