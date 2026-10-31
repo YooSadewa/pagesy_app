@@ -8,6 +8,15 @@ class AppBottomNavBar extends StatelessWidget {
 
   const AppBottomNavBar({super.key, required this.currentTab});
 
+  // Urutan harus sama dengan enum MainTab: home, search, session, social, profile
+  static const _items = [
+    (Icons.menu_book_rounded, 'Beranda'),
+    (Icons.search_rounded, 'Cari'),
+    (Icons.timer_outlined, 'Sesi'),
+    (Icons.people_outline_rounded, 'Teman'),
+    (Icons.person_outline_rounded, 'Profil'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -15,57 +24,49 @@ class AppBottomNavBar extends StatelessWidget {
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.border, width: 0.5)),
       ),
-      child: BottomNavigationBar(
-        currentIndex: currentTab.index,
-        onTap: (index) {
-          final selectedTab = MainTab.values[index];
-          handleTabTransition(context, currentTab, selectedTab);
-        },
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.textMuted,
-        selectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 11,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: List.generate(_items.length, (i) {
+              final selected = i == currentTab.index;
+              final (icon, label) = _items[i];
+              final color = selected ? Colors.white : AppColors.textMuted;
+
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () =>
+                    handleTabTransition(context, currentTab, MainTab.values[i]),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 22, color: color),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight:
+                              selected ? FontWeight.bold : FontWeight.w500,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
         ),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
-        items: [
-          BottomNavigationBarItem(
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                color: currentTab == MainTab.home
-                    ? AppColors.primary
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                Icons.menu_book_rounded,
-                color: currentTab == MainTab.home
-                    ? Colors.white
-                    : AppColors.textMuted,
-              ),
-            ),
-            label: 'Home',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.search_rounded),
-            label: 'Search',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.timer_outlined),
-            label: 'Session',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.people_outline_rounded),
-            label: 'Social',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'Profile',
-          ),
-        ],
       ),
     );
   }
