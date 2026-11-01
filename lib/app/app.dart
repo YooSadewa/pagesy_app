@@ -4,6 +4,9 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/network/graphql_client.dart';
+import '../features/auth/presentation/forgot_password_screen.dart';
+import '../features/auth/presentation/login_screen.dart';
+import '../features/auth/presentation/register_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
 
@@ -27,6 +30,9 @@ class App extends ConsumerWidget {
         initialRoute: '/',
         routes: {
           '/': (context) => const SplashScreen(),
+          '/login': (context) => const LoginScreen(),
+          '/register': (context) => const RegisterScreen(),
+          '/forgot-password': (context) => const ForgotPasswordScreen(),
           '/home': (context) => const HomeScreen(),
         },
       ),

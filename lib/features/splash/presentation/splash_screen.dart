@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../auth/presentation/login_screen.dart';
 import '../../home/presentation/home_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -78,18 +79,18 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _onAnimationCompleted() async {
     // Keep final state with logo visible for a pleasant moment
     await Future.delayed(_pauseAfterComplete);
-    _navigateToHome();
+    _navigateToNext();
   }
 
-  void _navigateToHome() {
+  void _navigateToNext() {
     if (!mounted || _isNavigating) return;
     _isNavigating = true;
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        settings: const RouteSettings(name: '/home'),
+        settings: const RouteSettings(name: '/login'),
         pageBuilder: (context, animation, secondaryAnimation) =>
-            const HomeScreen(),
+            const LoginScreen(),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);
         },
@@ -122,7 +123,7 @@ class _SplashScreenState extends State<SplashScreen>
           behavior: HitTestBehavior.opaque,
           onTap: () {
             if (_controller.isCompleted) {
-              _navigateToHome();
+              _navigateToNext();
             }
           },
           child: Center(
