@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
-import '../../reading_session/data/reading_session_manager.dart';
+import '../../books/presentation/pages/favorite_books_screen.dart';
 
 import 'account_settings_screen.dart';
 
@@ -138,19 +138,19 @@ class ProfileData {
   }
 
   /// Data contoh sementara (sesuai wireframe), sampai query backend tersedia.
-  factory ProfileData.mock() => ProfileData(
+  factory ProfileData.mock() => const ProfileData(
         name: 'Bima Sakti',
         joinedAt: '2023-11-05',
-        currentStreak: ReadingSessionManager.instance.currentStreak,
-        longestStreak: ReadingSessionManager.instance.longestStreak,
-        revivalQuotaRemaining: ReadingSessionManager.instance.revivalQuotaRemaining,
-        pinnedBooks: const [
+        currentStreak: 14,
+        longestStreak: 48,
+        revivalQuotaRemaining: 3,
+        pinnedBooks: [
           ProfilePinnedBook('Bumi Manusia', 'P. A. Toer', null),
           ProfilePinnedBook('Filosofi Teras', 'H. Manampiring', null),
           ProfilePinnedBook('Laut Bercerita', 'Leila S. Chudori', null),
         ],
-        dailyTargetMinutes: ReadingSessionManager.instance.dailyTargetMinutes,
-        weeklyActivity: const [
+        dailyTargetMinutes: 25,
+        weeklyActivity: [
           ProfileDayActivity('Sen', 35),
           ProfileDayActivity('Sel', 50),
           ProfileDayActivity('Rab', 20),
@@ -160,10 +160,10 @@ class ProfileData {
           ProfileDayActivity('Min', 30),
         ],
         year: 2026,
-        totalMinutes: 8535 + ReadingSessionManager.instance.todayMinutesRead,
+        totalMinutes: 8535,
         totalPages: 3420,
         growthPercent: 18,
-        monthlyTrend: const [
+        monthlyTrend: [
           ProfileMonthTrend('Jan', 0, 0),
           ProfileMonthTrend('Feb', 14, 340),
           ProfileMonthTrend('Mar', 38, 900),
@@ -207,20 +207,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final ScrollController _booksController = ScrollController();
 
   @override
-  void initState() {
-    super.initState();
-    ReadingSessionManager.instance.addListener(_onSessionStateChanged);
-  }
-
-  void _onSessionStateChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
   void dispose() {
-    ReadingSessionManager.instance.removeListener(_onSessionStateChanged);
     _booksController.dispose();
     super.dispose();
+  }
+
+  void _openFavorites() {
+    if (widget.onSeeAllFavorites != null) {
+      widget.onSeeAllFavorites!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const FavoriteBooksScreen()),
+    );
   }
 
   @override
@@ -423,11 +422,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           child: Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.local_fire_department,
-                color: ReadingSessionManager.instance.isStreakCompletedToday
-                    ? AppColors.streakGreen
-                    : AppColors.primary,
+                color: AppColors.primary,
                 size: 16,
               ),
               const SizedBox(width: 4),
@@ -1353,7 +1350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: widget.onSeeAllFavorites,
+          onTap: _openFavorites,
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
