@@ -1,41 +1,18 @@
 import 'package:flutter/material.dart';
 
-import 'package:pagesy_frontend/core/constants/app_colors.dart';
-import '../data/reading_session_manager.dart';
+import '../../../../core/constants/app_colors.dart';
 
 class ReadingSummaryScreen extends StatefulWidget {
-  final String? bookTitle;
-  final String? author;
-  final String? coverUrl;
-  final int? startPage;
-  final int? endPage;
-  final int? totalPage;
-  final int? durationSeconds;
-
-  const ReadingSummaryScreen({
-    super.key,
-    this.bookTitle,
-    this.author,
-    this.coverUrl,
-    this.startPage,
-    this.endPage,
-    this.totalPage,
-    this.durationSeconds,
-  });
+  const ReadingSummaryScreen({super.key});
 
   @override
   State<ReadingSummaryScreen> createState() => _ReadingSummaryScreenState();
 }
 
 class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
-  late final TextEditingController _pageController;
-
-  @override
-  void initState() {
-    super.initState();
-    final initialEndPage = widget.endPage ?? (widget.startPage ?? 124) + 18;
-    _pageController = TextEditingController(text: initialEndPage.toString());
-  }
+  final TextEditingController _pageController = TextEditingController(
+    text: '142',
+  );
 
   @override
   void dispose() {
@@ -45,15 +22,6 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bookTitle = widget.bookTitle ?? 'Filosofi Teras';
-    final author = widget.author ?? 'Henry Manampiring';
-    final startPage = widget.startPage ?? 124;
-    final int endPage = int.tryParse(_pageController.text) ?? (startPage + 18);
-    final durationSec = widget.durationSeconds ?? 2100; // default 35 mins
-    final durationMin = (durationSec / 60).ceil().clamp(1, 9999);
-    final pagesRead = (endPage - startPage).clamp(1, 9999);
-    final speed = (durationMin / pagesRead).toStringAsFixed(1);
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -67,11 +35,11 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               const SizedBox(height: 16),
 
               // 2. Hero Celebration Card
-              _buildCelebrationCard(bookTitle, author),
+              _buildCelebrationCard(),
               const SizedBox(height: 20),
 
               // 3. Session Statistics Section
-              _buildStatisticsSection(durationMin, pagesRead, speed, startPage, endPage),
+              _buildStatisticsSection(),
               const SizedBox(height: 16),
 
               // 4. Session Reflection & Log Card
@@ -79,7 +47,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               const SizedBox(height: 24),
 
               // 5. Save Button
-              _buildSaveButton(context, durationSec, pagesRead),
+              _buildSaveButton(context),
               const SizedBox(height: 16),
             ],
           ),
@@ -96,10 +64,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
       children: [
         // Close Button (X)
         GestureDetector(
-          onTap: () {
-            ReadingSessionManager.instance.resetSession();
-            Navigator.pop(context);
-          },
+          onTap: () => Navigator.pop(context),
           child: Container(
             padding: const EdgeInsets.all(8),
             decoration: const BoxDecoration(
@@ -155,12 +120,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
     );
   }
 
-  Widget _buildCelebrationCard(String title, String author) {
-    final streak = ReadingSessionManager.instance.currentStreak;
-    final isAlreadyCompleted =
-        ReadingSessionManager.instance.isStreakCompletedToday;
-    final newStreak = isAlreadyCompleted ? streak : streak + 1;
-
+  Widget _buildCelebrationCard() {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -182,14 +142,14 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               Container(
                 width: 64,
                 height: 64,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFBE4D8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFBE4D8),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Color(0x1AC06B4E),
+                      color: AppColors.primary.withValues(alpha: 0.1),
                       blurRadius: 10,
-                      offset: Offset(0, 4),
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
@@ -233,13 +193,11 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
           ),
           const SizedBox(height: 8),
 
-          // Subtitle dengan info streak dinamis
-          Text(
-            isAlreadyCompleted
-                ? 'Sesi membacamu tercatat! Streak harianmu tetap aktif di $streak hari beruntun.'
-                : 'Streak harianmu berhasil diperpanjang menjadi $newStreak hari beruntun! 🔥',
+          // Subtitle
+          const Text(
+            'Sesi membacamu telah tercatat ke streak\nharian dan menambah ketenangan batinmu.',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary,
               height: 1.4,
@@ -257,28 +215,24 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.menu_book, size: 14, color: AppColors.primary),
-                const SizedBox(width: 6),
+              children: const [
+                Icon(Icons.menu_book, size: 14, color: AppColors.primary),
+                SizedBox(width: 6),
                 Text(
-                  title,
-                  style: const TextStyle(
+                  'Filosofi Teras',
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(width: 4),
+                SizedBox(width: 4),
                 Text(
-                  '• $author',
-                  style: const TextStyle(
+                  '•  H. Manampiring',
+                  style: TextStyle(
                     fontSize: 11,
                     color: AppColors.textSecondary,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -288,13 +242,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
     );
   }
 
-  Widget _buildStatisticsSection(
-    int durationMin,
-    int pagesRead,
-    String speed,
-    int startPage,
-    int endPage,
-  ) {
+  Widget _buildStatisticsSection() {
     return Column(
       children: [
         Row(
@@ -328,7 +276,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.timer_outlined,
                 label: 'Durasi',
-                value: durationMin.toString(),
+                value: '35',
                 unit: 'Mnt',
               ),
             ),
@@ -337,7 +285,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.menu_book_outlined,
                 label: 'Halaman',
-                value: pagesRead.toString(),
+                value: '18',
                 unit: 'Hal',
               ),
             ),
@@ -346,7 +294,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.speed_rounded,
                 label: 'Kecepatan',
-                value: speed,
+                value: '1.9',
                 unit: 'm/hal',
               ),
             ),
@@ -364,33 +312,33 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
             border: Border.all(color: AppColors.border),
           ),
           child: Row(
-            children: [
-              const Icon(
+            children: const [
+              Icon(
                 Icons.sync_alt_rounded,
                 size: 14,
                 color: AppColors.textSecondary,
               ),
-              const SizedBox(width: 8),
-              const Text(
+              SizedBox(width: 8),
+              Text(
                 'Progres Halaman',
                 style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
               ),
-              const Spacer(),
+              Spacer(),
               Text(
-                'Hal $startPage ',
-                style: const TextStyle(
+                'Hal 124 ',
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
               ),
-              const Text(
+              Text(
                 'menuju ',
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted),
               ),
               Text(
-                'Hal $endPage',
-                style: const TextStyle(
+                'Hal 142',
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
@@ -412,14 +360,21 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: AppColors.primary),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: AppColors.tagOrangeBg,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 14, color: AppColors.primary),
+          ),
           const SizedBox(height: 8),
           Text(
             label,
@@ -441,7 +396,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
                   color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 3),
               Text(
                 unit,
                 style: const TextStyle(
@@ -532,9 +487,6 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
                     controller: _pageController,
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
-                    onChanged: (val) {
-                      setState(() {});
-                    },
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -559,33 +511,17 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
     );
   }
 
-  Widget _buildSaveButton(
-    BuildContext context,
-    int durationSec,
-    int pagesRead,
-  ) {
+  Widget _buildSaveButton(BuildContext context) {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
         onPressed: () {
-          ReadingSessionManager.instance.completeSession(
-            durationSeconds: durationSec,
-            pagesRead: pagesRead,
-          );
+          // Navigasi kembali ke Beranda
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Streak tersinkron! Total ${ReadingSessionManager.instance.currentStreak} hari beruntun 🔥',
-              ),
-              backgroundColor: AppColors.streakGreen,
-              duration: const Duration(seconds: 2),
-            ),
-          );
         },
         icon: const Icon(Icons.check_circle, size: 18, color: Colors.white),
         label: const Text(
-          'Simpan & Selesai',
+          'Simpan & Kembali ke Beranda',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
