@@ -29,57 +29,6 @@ class SocialScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Map<String, dynamic>> friends = [
-      {
-        'name': 'Sarah Annisa',
-        'username': '@annisa_reads',
-        'avatar': 'SA',
-        'streak': '52 Hari',
-        'status': 'Sedang baca Bumi Manusia',
-        'isOnline': true,
-      },
-      {
-        'name': 'Bima Aryo',
-        'username': '@bimaaryo',
-        'avatar': 'BM',
-        'streak': '48 Hari',
-        'status': 'Sedang baca Atomic Habits',
-        'isOnline': true,
-      },
-      {
-        'name': 'Reza Pratama',
-        'username': '@rezapratama',
-        'avatar': 'RP',
-        'streak': '21 Hari',
-        'status': 'Sedang baca Filosofi Teras',
-        'isOnline': true,
-      },
-      {
-        'name': 'Dian Sastro',
-        'username': '@diansastro',
-        'avatar': 'DS',
-        'streak': '21 Hari',
-        'status': 'Selesai 8 Bab hari ini',
-        'isOnline': true,
-      },
-      {
-        'name': 'Farhan Kusuma',
-        'username': '@farhank',
-        'avatar': 'FK',
-        'streak': null,
-        'status': 'Buku terakhir: Filosofi Teras',
-        'isOnline': false,
-      },
-      {
-        'name': 'Nadia Utami',
-        'username': '@nadiautami',
-        'avatar': 'NU',
-        'streak': '18 Hari',
-        'status': 'Sedang baca Gadis Kretek',
-        'isOnline': false,
-      },
-    ];
-
     return Scaffold(
       backgroundColor: const Color(0xFFFAF7F2),
       appBar: AppBar(
