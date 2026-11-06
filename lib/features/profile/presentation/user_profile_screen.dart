@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../books/presentation/pages/favorite_books_screen.dart';
@@ -222,10 +223,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profil Saya')),
-      body: const Center(child: Text('Konten Halaman Profil')),
+    return _buildScaffold(ProfileData.mock());
+  }
 
+  Widget _buildScaffold(ProfileData d) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Header
+              _buildHeader(d.name, d.currentStreak),
+              const SizedBox(height: 16),
+
+              // 2. Kartu profil
+              _buildProfileCard(d),
+              const SizedBox(height: 16),
+
+              // 3. Streak, rekor, revival
+              _buildStatsRow(d),
+              const SizedBox(height: 16),
+
+              // 4. Buku favorit tersemat
+              _buildPinnedBooks(d.pinnedBooks),
+              const SizedBox(height: 16),
+
+              // 4b. Semua favorit
+              _buildAllFavoritesCard(d),
+              const SizedBox(height: 20),
+
+              // 5. Statistik 7 hari
+              _buildWeeklyStats(d),
+              const SizedBox(height: 20),
+
+              // 6. Tren waktu & halaman
+              _buildTrendSection(d),
+              const SizedBox(height: 20),
+
+              // 7. Target baca tahunan
+              _buildTargetSection(d),
+              const SizedBox(height: 20),
+
+              // 8. Keluar dari akun
+              _buildLogoutButton(),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.profile),
     );
   }
