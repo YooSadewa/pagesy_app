@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../home/presentation/home_screen.dart';
+
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -133,7 +135,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       return;
     }
-    // TODO: proses register di sini
+    // Pindah ke HomeScreen
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
   }
 
   // ---------- Build ----------

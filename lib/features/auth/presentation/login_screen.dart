@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../home/presentation/home_screen.dart';
+import 'forgot_password_screen.dart';
+import 'register_screen.dart';
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -312,7 +316,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 GestureDetector(
                   onTap: () {
-                    // TODO: aksi Lupa Kata Sandi
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ForgotPasswordScreen(),
+                      ),
+                    );
                   },
                   child: Text(
                     'Lupa Kata Sandi?',
@@ -333,7 +341,12 @@ class _LoginScreenState extends State<LoginScreen> {
               height: 52,
               child: ElevatedButton(
                 onPressed: () {
-                  // TODO: proses login
+                  // Masuk ke HomeScreen
+                  Navigator.of(context).pushReplacement(
+                    MaterialPageRoute(
+                      builder: (_) => const HomeScreen(),
+                    ),
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _primary,
@@ -380,7 +393,11 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             GestureDetector(
               onTap: () {
-                // TODO: Navigator.pushNamed(context, '/register');
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const RegisterScreen(),
+                  ),
+                );
               },
               child: Text(
                 'Daftar sekarang',

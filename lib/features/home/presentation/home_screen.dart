@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
+import 'package:pagesy_frontend/core/constants/api_constants.dart';
 
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
@@ -52,8 +53,74 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  // Data dummy/mock untuk mode offline / tanpa API backend
+  static final Map<String, dynamic> _mockHomeData = {
+    'user': {
+      'name': 'Bima Satria',
+      'username': 'bimasatria',
+    },
+    'streak': {
+      'currentStreak': 7,
+      'longestStreak': 14,
+      'revivalQuotaRemaining': 2,
+    },
+    'readingBooks': [
+      {
+        'id': '1',
+        'currentPage': 142,
+        'status': 'READING',
+        'book': {
+          'title': 'Sapiens: Riwayat Singkat Umat Manusia',
+          'page_count': 512,
+          'pageCount': 512,
+          'publisher': 'Kepustakaan Populer Gramedia',
+          'authors': [
+            {'author_name': 'Yuval Noah Harari'}
+          ],
+        },
+      },
+    ],
+    'recommendations': [
+      {
+        'id': '2',
+        'title': 'Atomic Habits',
+        'page_count': 356,
+        'pageCount': 356,
+        'first_publish_year': 2018,
+        'authors': [
+          {'author_name': 'James Clear'}
+        ],
+      },
+      {
+        'id': '3',
+        'title': 'Filosofi Teras',
+        'page_count': 346,
+        'pageCount': 346,
+        'first_publish_year': 2019,
+        'authors': [
+          {'author_name': 'Henry Manampiring'}
+        ],
+      },
+      {
+        'id': '4',
+        'title': 'Bumi Manusia',
+        'page_count': 535,
+        'pageCount': 535,
+        'first_publish_year': 1980,
+        'authors': [
+          {'author_name': 'Pramoedya Ananta Toer'}
+        ],
+      },
+    ],
+  };
+
   @override
   Widget build(BuildContext context) {
+    // Jika useMockApi aktif, tampilkan langsung tanpa memanggil API / server
+    if (ApiConstants.useMockApi) {
+      return _buildHomeFromData(_mockHomeData);
+    }
+
     return Query(
       options: QueryOptions(
         document: gql(getHomeDataQuery),
@@ -64,21 +131,9 @@ class _HomeScreenState extends State<HomeScreen> {
         fetchPolicy: FetchPolicy.networkOnly,
       ),
       builder: (QueryResult result, {VoidCallback? refetch, FetchMore? fetchMore}) {
-        // Handle Error State
+        // Handle Error State: fallback ke mock data jika koneksi API backend bermasalah
         if (result.hasException) {
-          return Scaffold(
-            backgroundColor: AppColors.background,
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Text(
-                  'Gagal memuat data dari server:\n${result.exception.toString()}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red, fontSize: 12),
-                ),
-              ),
-            ),
-          );
+          return _buildHomeFromData(_mockHomeData);
         }
 
         // Handle Loading State
@@ -92,67 +147,71 @@ class _HomeScreenState extends State<HomeScreen> {
         }
 
         // Ambil data hasil query GraphQL Laravel
-        final data = result.data?['homeData'];
-        final user = data?['user'];
-        final streak = data?['streak'];
-        final readingBooks = data?['readingBooks'] as List? ?? [];
-        final recommendations = data?['recommendations'] as List? ?? [];
-
-        final userName = user?['name'] ?? 'Bima';
-        final currentStreak = streak?['currentStreak'] ?? 0;
-        final revivalQuota = streak?['revivalQuotaRemaining'] ?? 3;
-
-        // Ambil buku yang sedang dibaca pertama (jika ada)
-        final activeReadingBook = readingBooks.isNotEmpty
-            ? readingBooks[0]
-            : null;
-
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 12.0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 1. Header Section (Dinamis dengan Data User & Streak)
-                  _buildHeader(userName, currentStreak),
-                  const SizedBox(height: 16),
-
-                  // 2. Reading Streak Card (Dinamis)
-                  _buildStreakCard(currentStreak, revivalQuota),
-                  const SizedBox(height: 20),
-
-                  // 3. Currently Reading Section (Dinamis dari Tabel user_books)
-                  _buildCurrentlyReadingCard(activeReadingBook),
-                  const SizedBox(height: 24),
-
-                  // 4. Recommendation by Genre (Dari Database)
-                  _buildBookSectionFromApi(
-                    title: 'Rekomendasi Berdasarkan Genre',
-                    subtitle: 'Buku yang Mungkin Cocok Untuk Kamu',
-                    rawBooks: recommendations,
-                  ),
-                  const SizedBox(height: 24),
-
-                  // 5. Recommendation by Trend (Dari Database)
-                  _buildBookSectionFromApi(
-                    title: 'Rekomendasi Berdasarkan Trend',
-                    subtitle: 'Koleksi Buku Favorit Pengguna Lainnya',
-                    rawBooks: recommendations,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
-          ),
-          // 6. Bottom Navigation Bar
-          bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.home),
-        );
+        final data = result.data?['homeData'] ?? _mockHomeData;
+        return _buildHomeFromData(data);
       },
+    );
+  }
+
+  Widget _buildHomeFromData(Map<String, dynamic> data) {
+    final user = data['user'] as Map<String, dynamic>?;
+    final streak = data['streak'] as Map<String, dynamic>?;
+    final readingBooks = data['readingBooks'] as List? ?? [];
+    final recommendations = data['recommendations'] as List? ?? [];
+
+    final userName = user?['name'] ?? 'Bima';
+    final currentStreak = streak?['currentStreak'] ?? 0;
+    final revivalQuota = streak?['revivalQuotaRemaining'] ?? 3;
+
+    // Ambil buku yang sedang dibaca pertama (jika ada)
+    final activeReadingBook = readingBooks.isNotEmpty
+        ? readingBooks[0]
+        : null;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16.0,
+            vertical: 12.0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Header Section (Dinamis dengan Data User & Streak)
+              _buildHeader(userName, currentStreak),
+              const SizedBox(height: 16),
+
+              // 2. Reading Streak Card (Dinamis)
+              _buildStreakCard(currentStreak, revivalQuota),
+              const SizedBox(height: 20),
+
+              // 3. Currently Reading Section (Dinamis dari Tabel user_books)
+              _buildCurrentlyReadingCard(activeReadingBook),
+              const SizedBox(height: 24),
+
+              // 4. Recommendation by Genre (Dari Database)
+              _buildBookSectionFromApi(
+                title: 'Rekomendasi Berdasarkan Genre',
+                subtitle: 'Buku yang Mungkin Cocok Untuk Kamu',
+                rawBooks: recommendations,
+              ),
+              const SizedBox(height: 24),
+
+              // 5. Recommendation by Trend (Dari Database)
+              _buildBookSectionFromApi(
+                title: 'Rekomendasi Berdasarkan Trend',
+                subtitle: 'Koleksi Buku Favorit Pengguna Lainnya',
+                rawBooks: recommendations,
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+      // 6. Bottom Navigation Bar
+      bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.home),
     );
   }
 
@@ -379,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final bookInfo = activeBook['book'];
     final title = bookInfo?['title'] ?? 'Tanpa Judul';
-    final pageCount = bookInfo?['pageCount'] ?? 100;
+    final pageCount = bookInfo?['pageCount'] ?? bookInfo?['page_count'] ?? 100;
     final currentPage = activeBook['currentPage'] ?? 0;
     final authorName = (bookInfo?['authors'] as List?)?.isNotEmpty == true
         ? bookInfo['authors'][0]['author_name']
@@ -574,7 +633,8 @@ class _HomeScreenState extends State<HomeScreen> {
             final authorName = authors?.isNotEmpty == true
                 ? authors![0]['author_name']
                 : 'Penulis';
-            final pages = '${bookData['pageCount'] ?? 150} Hal';
+            final pages =
+                '${bookData['pageCount'] ?? bookData['page_count'] ?? 150} Hal';
 
             return Expanded(
               child: Container(

@@ -4,7 +4,7 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/network/graphql_client.dart';
-import '../features/home/presentation/home_screen.dart';
+import '../features/splash/presentation/splash_screen.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
@@ -23,7 +23,7 @@ class App extends ConsumerWidget {
           primaryColor: AppColors.primary,
           useMaterial3: true,
         ),
-        home: const HomeScreen(), // <-- Halaman awal Note perlu perbaikan karena perlu login
+        home: const SplashScreen(), // Memulai dari SplashScreen lalu animasi menuju LoginScreen
       ),
     );
   }
