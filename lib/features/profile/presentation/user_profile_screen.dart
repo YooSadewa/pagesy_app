@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../books/presentation/pages/favorite_books_screen.dart';
+import '../../auth/data/auth_service.dart';
 
 import 'account_settings_screen.dart';
 
@@ -182,10 +184,7 @@ class ProfileData {
       );
 }
 
-class ProfileScreen extends StatefulWidget {
-  /// Dipanggil setelah pengguna mengonfirmasi "Keluar dari Akun".
-  /// Isi dengan logout sebenarnya (hapus token Sanctum, reset state, lalu
-  /// arahkan ke halaman login) dari luar, supaya halaman ini tetap murni UI.
+class ProfileScreen extends ConsumerStatefulWidget {
   final VoidCallback? onLogout;
 
   /// Dipanggil saat kartu "Semua Favorit" ditekan.
@@ -194,10 +193,10 @@ class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.onLogout, this.onSeeAllFavorites});
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   static const Color _peach = Color(0xFFEED5C7);
   static const Color _peachSoft = Color(0xFFF8E6DC);
   static const Color _track = Color(0xFFE8E2DC);
@@ -1646,8 +1645,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
-      // TODO: hubungkan ke logout sebenarnya (hapus token Sanctum, reset state)
-      widget.onLogout?.call();
+      if (widget.onLogout != null) {
+        widget.onLogout!();
+        return;
+      }
+
+      await ref.read(authServiceProvider).logout();
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
     }
   }
 }

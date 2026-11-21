@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/auth_service.dart';
+import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
-class RegisterScreen extends StatefulWidget {
+class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -20,6 +23,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _agreeTerms = true;
+  bool _loading = false;
+
+  Map<String, String> _errors = {}; // error per field
+  String? _formError; // error umum (banner)
 
   @override
   void dispose() {
@@ -31,9 +38,75 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _handleStaticRegister() {
-    // Static navigation directly to /home
-    Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+  void _clearError(String key) {
+    if (_errors.containsKey(key)) setState(() => _errors.remove(key));
+  }
+
+  Future<void> _handleRegister() async {
+    final name = _nameController.text.trim();
+    final username = _usernameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    final errors = <String, String>{};
+    if (name.isEmpty) errors['name'] = 'Nama wajib diisi';
+    if (username.isEmpty) {
+      errors['username'] = 'Nama pengguna wajib diisi';
+    } else if (!RegExp(r'^[A-Za-z0-9_.]{3,30}$').hasMatch(username)) {
+      errors['username'] =
+          'Nama pengguna 3-30 karakter: huruf, angka, titik, atau garis bawah';
+    }
+    if (!email.contains('@')) errors['email'] = 'Format email tidak valid';
+    if (password.length < 8) {
+      errors['password'] = 'Kata sandi minimal 8 karakter';
+    }
+    if (password != _confirmPasswordController.text) {
+      errors['confirm'] = 'Konfirmasi kata sandi tidak sama';
+    }
+
+    if (errors.isNotEmpty) {
+      setState(() {
+        _errors = errors;
+        _formError = null;
+      });
+      return;
+    }
+    if (!_agreeTerms) {
+      setState(() {
+        _errors = {};
+        _formError = 'Setujui Ketentuan Layanan dan Kebijakan Privasi dulu.';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errors = {};
+      _formError = null;
+    });
+    try {
+      await ref.read(authServiceProvider).register(
+            name: name,
+            username: username,
+            email: email,
+            password: password,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.fields.isNotEmpty) {
+          _errors = Map.of(e.fields);
+        } else {
+          _formError = e.message;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _formError = 'Terjadi kesalahan. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   int get _passwordStrength {
@@ -127,6 +200,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     label: 'Nama',
                     hintText: 'contoh: Bima Sakti',
                     controller: _nameController,
+                    errorText: _errors['name'],
+                    onChanged: (_) => _clearError('name'),
                     suffixIcon: const Icon(
                       Icons.person_outline_rounded,
                       color: Color(0xFF8C7D73),
@@ -138,8 +213,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   // 2. Nama Pengguna
                   AuthTextField(
                     label: 'Nama Pengguna',
-                    hintText: 'contoh: Bima Sakti',
+                    hintText: 'contoh: bima_sakti',
                     controller: _usernameController,
+                    errorText: _errors['username'],
+                    onChanged: (_) => _clearError('username'),
                     suffixIcon: const Icon(
                       Icons.alternate_email_rounded,
                       color: Color(0xFF8C7D73),
@@ -154,6 +231,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     hintText: 'nama@email.com',
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    errorText: _errors['email'],
+                    onChanged: (_) => _clearError('email'),
                     suffixIcon: const Icon(
                       Icons.mail_outline_rounded,
                       color: Color(0xFF8C7D73),
@@ -168,6 +247,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     hintText: 'Minimal 8 karakter',
                     controller: _passwordController,
                     obscureText: _obscurePassword,
+                    errorText: _errors['password'],
+                    onChanged: (_) => setState(() => _errors.remove('password')),
                     trailingLabel: const Text(
                       'Min. 8 karakter',
                       style: TextStyle(
@@ -257,6 +338,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     hintText: 'Ulangi kata sandi',
                     controller: _confirmPasswordController,
                     obscureText: _obscureConfirmPassword,
+                    errorText: _errors['confirm'],
+                    onChanged: (_) => _clearError('confirm'),
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureConfirmPassword
@@ -335,6 +418,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 24),
 
+                  // Banner error umum
+                  if (_formError != null) ...[
+                    AuthErrorBanner(message: _formError!),
+                    const SizedBox(height: 16),
+                  ],
+
                   // Submit Button
                   SizedBox(
                     height: 52,
@@ -347,26 +436,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      onPressed: _handleStaticRegister,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(
-                            Icons.local_fire_department_rounded,
-                            size: 19,
-                            color: Colors.white,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Buat Akun Pagesy',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              letterSpacing: 0.2,
+                      onPressed: _loading ? null : _handleRegister,
+                      child: _loading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: const [
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  size: 19,
+                                  color: Colors.white,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Buat Akun Pagesy',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                   const SizedBox(height: 22),
@@ -406,4 +504,3 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 }
-

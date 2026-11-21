@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/auth_service.dart'; // sesuaikan path
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
+import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _loading = false;
+  String? _formError; // pesan error yang tampil sebagai banner
 
   @override
   void dispose() {
@@ -24,9 +29,36 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleStaticLogin() {
-    // Static navigation directly to /home without requiring credentials
-    Navigator.of(context).pushReplacementNamed('/home');
+  void _clearFormError() {
+    if (_formError != null) setState(() => _formError = null);
+  }
+
+  Future<void> _handleLogin() async {
+    final identifier = _identifierController.text.trim();
+    final password = _passwordController.text;
+
+    if (identifier.isEmpty || password.isEmpty) {
+      setState(
+        () => _formError = 'Isi email atau nama pengguna dan kata sandi.',
+      );
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _formError = null;
+    });
+    try {
+      await ref.read(authServiceProvider).login(identifier, password);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('/home');
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _formError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _formError = 'Terjadi kesalahan. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -110,11 +142,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // Banner error umum
+                          if (_formError != null) ...[
+                            AuthErrorBanner(message: _formError!),
+                            const SizedBox(height: 16),
+                          ],
+
                           AuthTextField(
                             label: 'Email atau Nama Pengguna',
                             hintText: 'nama@email.com',
                             controller: _identifierController,
-                            keyboardType: TextInputType.emailAddress,
+                            keyboardType: TextInputType.text,
+                            onChanged: (_) => _clearFormError(),
                             prefixIcon: const Icon(
                               Icons.mail_outline_rounded,
                               color: Color(0xFF8C7D73),
@@ -128,6 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             hintText: '••••••••',
                             controller: _passwordController,
                             obscureText: _obscurePassword,
+                            onChanged: (_) => _clearFormError(),
                             prefixIcon: const Icon(
                               Icons.lock_outline_rounded,
                               color: Color(0xFF8C7D73),
@@ -192,22 +232,33 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 shadowColor: const Color(0x33983D1B),
                               ),
-                              onPressed: _handleStaticLogin,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: const [
-                                  Text(
-                                    'Masuk ke Pagesy',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
-                                      letterSpacing: 0.2,
+                              onPressed: _loading ? null : _handleLogin,
+                              child: _loading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: const [
+                                        Text(
+                                          'Masuk ke Pagesy',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
+                                        SizedBox(width: 8),
+                                        Icon(Icons.arrow_forward_rounded,
+                                            size: 18),
+                                      ],
                                     ),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Icon(Icons.arrow_forward_rounded, size: 18),
-                                ],
-                              ),
                             ),
                           ),
                         ],
@@ -282,4 +333,3 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
-
