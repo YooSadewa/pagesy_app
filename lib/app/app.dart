@@ -28,13 +28,12 @@ class App extends ConsumerWidget {
           primaryColor: AppColors.primary,
           useMaterial3: true,
         ),
-        initialRoute: '/',
+        home: const SplashScreen(), // Memulai dari SplashScreen lalu animasi menuju LoginScreen
         routes: {
-          '/': (context) => const SplashScreen(),
+          '/home': (context) => const HomeScreen(),
           '/login': (context) => const LoginScreen(),
           '/register': (context) => const RegisterScreen(),
           '/forgot-password': (context) => const ForgotPasswordScreen(),
-          '/home': (context) => const HomeScreen(),
         },
      onGenerateRoute: (settings) {
           final uri = Uri.parse(settings.name ?? '');

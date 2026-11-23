@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
+import 'package:pagesy_frontend/core/constants/api_constants.dart';
 
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
-import '../../books/presentation/pages/book_detail_screen.dart';
-import '../../books/presentation/widgets/book_cover_image.dart';
-import '../../reading_session/data/reading_session_manager.dart';
 
 // 1. Query GraphQL dengan Parameter Variabel userId
 const String getHomeDataQuery = r"""
@@ -54,125 +52,91 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-// Flag untuk mengatur apakah menggunakan data statis (mock) atau API backend.
-// Ubah menjadi false jika server backend Laravel GraphQL sudah siap/berjalan.
-const bool useMockData = true;
-
-// Data statis untuk pengembangan front-end tanpa API
-final Map<String, dynamic> mockHomeData = {
-  'user': {
-    'name': 'Bima',
-    'username': 'bimapagesy',
-  },
-  'streak': {
-    'currentStreak': 7,
-    'longestStreak': 14,
-    'revivalQuotaRemaining': 2,
-  },
-  'readingBooks': [
-    {
-      'id': '1',
-      'currentPage': 142,
-      'status': 'READING',
-      'book': {
-        'title': 'Sapiens: Riwayat Singkat Umat Manusia',
-        'page_count': 512,
-        'pageCount': 512,
-        'cover_url': 'https://covers.openlibrary.org/b/isbn/9780062316097-M.jpg',
-        'publisher': 'Kepustakaan Populer Gramedia',
+class _HomeScreenState extends State<HomeScreen> {
+  // Data dummy/mock untuk mode offline / tanpa API backend
+  static final Map<String, dynamic> _mockHomeData = {
+    'user': {
+      'name': 'Bima Satria',
+      'username': 'bimasatria',
+    },
+    'streak': {
+      'currentStreak': 7,
+      'longestStreak': 14,
+      'revivalQuotaRemaining': 2,
+    },
+    'readingBooks': [
+      {
+        'id': '1',
+        'currentPage': 142,
+        'status': 'READING',
+        'book': {
+          'title': 'Sapiens: Riwayat Singkat Umat Manusia',
+          'page_count': 512,
+          'pageCount': 512,
+          'publisher': 'Kepustakaan Populer Gramedia',
+          'authors': [
+            {'author_name': 'Yuval Noah Harari'}
+          ],
+        },
+      },
+    ],
+    'recommendations': [
+      {
+        'id': '2',
+        'title': 'Atomic Habits',
+        'page_count': 356,
+        'pageCount': 356,
+        'first_publish_year': 2018,
         'authors': [
-          {'author_name': 'Yuval Noah Harari'},
+          {'author_name': 'James Clear'}
         ],
       },
-    },
-  ],
-  'recommendations': [
-    {
-      'id': '1',
-      'title': 'Atomic Habits',
-      'page_count': 320,
-      'pageCount': 320,
-      'cover_url': 'https://covers.openlibrary.org/b/isbn/9780735211292-M.jpg',
-      'first_publish_year': 2018,
-      'authors': [
-        {'author_name': 'James Clear'},
-      ],
-    },
-    {
-      'id': '2',
-      'title': 'Filosofi Teras',
-      'page_count': 346,
-      'pageCount': 346,
-      'cover_url': 'https://images-na.ssl-images-amazon.com/images/S/compressed.photo.goodreads.com/books/1544837517i/43234971.jpg',
-      'first_publish_year': 2019,
-      'authors': [
-        {'author_name': 'Henry Manampiring'},
-      ],
-    },
-    {
-      'id': '3',
-      'title': 'The Psychology of Money',
-      'page_count': 250,
-      'pageCount': 250,
-      'cover_url': 'https://covers.openlibrary.org/b/isbn/9780857197689-M.jpg',
-      'first_publish_year': 2020,
-      'authors': [
-        {'author_name': 'Morgan Housel'},
-      ],
-    },
-  ],
-};
-
-class _HomeScreenState extends State<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    ReadingSessionManager.instance.addListener(_onStateChanged);
-  }
-
-  @override
-  void dispose() {
-    ReadingSessionManager.instance.removeListener(_onStateChanged);
-    super.dispose();
-  }
-
-  void _onStateChanged() {
-    if (mounted) setState(() {});
-  }
+      {
+        'id': '3',
+        'title': 'Filosofi Teras',
+        'page_count': 346,
+        'pageCount': 346,
+        'first_publish_year': 2019,
+        'authors': [
+          {'author_name': 'Henry Manampiring'}
+        ],
+      },
+      {
+        'id': '4',
+        'title': 'Bumi Manusia',
+        'page_count': 535,
+        'pageCount': 535,
+        'first_publish_year': 1980,
+        'authors': [
+          {'author_name': 'Pramoedya Ananta Toer'}
+        ],
+      },
+    ],
+  };
 
   @override
   Widget build(BuildContext context) {
-    // 1. Jika mode static aktif, langsung gunakan static data
-    if (useMockData) {
-      return _buildScaffoldContent(mockHomeData);
+    // Jika useMockApi aktif, tampilkan langsung tanpa memanggil API / server
+    if (ApiConstants.useMockApi) {
+      return _buildHomeFromData(_mockHomeData);
     }
 
-    // 2. Jika useMockData = false, ambil data dari API GraphQL
     return Query(
       options: QueryOptions(
         document: gql(getHomeDataQuery),
         variables: const {
-          'userId': '1',
+          'userId':
+              '1', // Mengirim argumen user_id yang wajib di backend Laravel
         },
         fetchPolicy: FetchPolicy.networkOnly,
       ),
       builder: (QueryResult result, {VoidCallback? refetch, FetchMore? fetchMore}) {
+        // Handle Error State: fallback ke mock data jika koneksi API backend bermasalah
         if (result.hasException) {
-          return Scaffold(
-            backgroundColor: AppColors.background,
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Text(
-                  'Gagal memuat data dari server:\n${result.exception.toString()}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red, fontSize: 12),
-                ),
-              ),
-            ),
-          );
+          return _buildHomeFromData(_mockHomeData);
         }
 
+        // Handle Loading State
         if (result.isLoading) {
           return const Scaffold(
             backgroundColor: AppColors.background,
@@ -182,26 +146,26 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        final data = result.data?['homeData'] as Map<String, dynamic>? ?? {};
-        return _buildScaffoldContent(data);
+        // Ambil data hasil query GraphQL Laravel
+        final data = result.data?['homeData'] ?? _mockHomeData;
+        return _buildHomeFromData(data);
       },
     );
   }
 
-  Widget _buildScaffoldContent(Map<String, dynamic> data) {
-    final user = data['user'];
-    final streak = data['streak'];
+  Widget _buildHomeFromData(Map<String, dynamic> data) {
+    final user = data['user'] as Map<String, dynamic>?;
+    final streak = data['streak'] as Map<String, dynamic>?;
     final readingBooks = data['readingBooks'] as List? ?? [];
     final recommendations = data['recommendations'] as List? ?? [];
 
     final userName = user?['name'] ?? 'Bima';
-    final currentStreak = ReadingSessionManager.instance.currentStreak;
-    final revivalQuota = ReadingSessionManager.instance.revivalQuotaRemaining;
-    final isCompletedToday = ReadingSessionManager.instance.isStreakCompletedToday;
+    final currentStreak = streak?['currentStreak'] ?? 0;
+    final revivalQuota = streak?['revivalQuotaRemaining'] ?? 3;
 
     // Ambil buku yang sedang dibaca pertama (jika ada)
     final activeReadingBook = readingBooks.isNotEmpty
-        ? readingBooks[0] as Map<String, dynamic>?
+        ? readingBooks[0]
         : null;
 
     return Scaffold(
@@ -220,14 +184,14 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 16),
 
               // 2. Reading Streak Card (Dinamis)
-              _buildStreakCard(currentStreak, revivalQuota, isCompletedToday),
+              _buildStreakCard(currentStreak, revivalQuota),
               const SizedBox(height: 20),
 
               // 3. Currently Reading Section (Dinamis dari Tabel user_books)
               _buildCurrentlyReadingCard(activeReadingBook),
               const SizedBox(height: 24),
 
-              // 4. Recommendation by Genre
+              // 4. Recommendation by Genre (Dari Database)
               _buildBookSectionFromApi(
                 title: 'Rekomendasi Berdasarkan Genre',
                 subtitle: 'Buku yang Mungkin Cocok Untuk Kamu',
@@ -235,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 24),
 
-              // 5. Recommendation by Trend
+              // 5. Recommendation by Trend (Dari Database)
               _buildBookSectionFromApi(
                 title: 'Rekomendasi Berdasarkan Trend',
                 subtitle: 'Koleksi Buku Favorit Pengguna Lainnya',
@@ -335,11 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildStreakCard(
-    int currentStreak,
-    int revivalQuota,
-    bool isCompletedToday,
-  ) {
+  Widget _buildStreakCard(int currentStreak, int revivalQuota) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -388,33 +348,23 @@ class _HomeScreenState extends State<HomeScreen> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: isCompletedToday
-                              ? AppColors.streakGreenBg
-                              : AppColors.tagOrangeBg,
+                          color: AppColors.streakGreenBg,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
-                          children: [
+                          children: const [
                             Icon(
-                              isCompletedToday
-                                  ? Icons.check_circle
-                                  : Icons.local_fire_department,
+                              Icons.check_circle,
                               size: 12,
-                              color: isCompletedToday
-                                  ? AppColors.streakGreen
-                                  : AppColors.primary,
+                              color: AppColors.streakGreen,
                             ),
-                            const SizedBox(width: 4),
+                            SizedBox(width: 4),
                             Text(
-                              isCompletedToday
-                                  ? 'Streak Hari Ini Aman'
-                                  : 'Target 10 Mnt Hari Ini',
+                              'Streak Hidup',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: isCompletedToday
-                                  ? AppColors.streakGreen
-                                  : AppColors.primary,
+                                color: AppColors.streakGreen,
                               ),
                             ),
                           ],
@@ -423,11 +373,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    isCompletedToday
-                        ? 'Hebat! Target membaca harianmu sudah terpenuhi.'
-                        : 'Buka sesi baca minimal 10 menit untuk menjaga streakmu!',
-                    style: const TextStyle(
+                  const Text(
+                    'Tetap jaga konsistensi membaca harianmu',
+                    style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
                     ),
@@ -490,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final bookInfo = activeBook['book'];
     final title = bookInfo?['title'] ?? 'Tanpa Judul';
-    final pageCount = bookInfo?['page_count'] ?? bookInfo?['pageCount'] ?? 100;
+    final pageCount = bookInfo?['pageCount'] ?? bookInfo?['page_count'] ?? 100;
     final currentPage = activeBook['currentPage'] ?? 0;
     final authorName = (bookInfo?['authors'] as List?)?.isNotEmpty == true
         ? bookInfo['authors'][0]['author_name']
@@ -538,41 +486,25 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => BookDetailScreen(
-                  title: title,
-                  author: authorName,
-                  totalPage: pageCount,
-                  currentPage: currentPage,
-                  publisher: bookInfo?['publisher'],
-                  coverUrl: bookInfo?['cover_url'] ?? bookInfo?['coverUrl'],
-                ),
-              ),
-            );
-          },
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.cardBackground,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.cardBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border),
+          ),
           child: Column(
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  BookCoverImage(
-                    imageUrl: bookInfo?['cover_url'] ?? bookInfo?['coverUrl'],
+                  Container(
                     width: 90,
                     height: 125,
-                    borderRadius: BorderRadius.circular(8),
-                    fallbackTitle: title,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE5E0DA),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -650,9 +582,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
   }
 
   Widget _buildBookSectionFromApi({
@@ -702,9 +633,8 @@ class _HomeScreenState extends State<HomeScreen> {
             final authorName = authors?.isNotEmpty == true
                 ? authors![0]['author_name']
                 : 'Penulis';
-            final pageCount = bookData['page_count'] ?? bookData['pageCount'] ?? 150;
-            final pages = '$pageCount Hal';
-            final coverUrl = bookData['cover_url'] ?? bookData['coverUrl'] as String?;
+            final pages =
+                '${bookData['pageCount'] ?? bookData['page_count'] ?? 150} Hal';
 
             return Expanded(
               child: Container(
@@ -715,11 +645,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       : 12,
                 ),
                 child: _buildBookCardItem(
-                  bookData: bookData,
                   title: bookTitle,
                   author: authorName,
                   pages: pages,
-                  coverUrl: coverUrl,
                   estTime: '~ 4.0 Jam',
                 ),
               ),
@@ -731,101 +659,72 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBookCardItem({
-    Map<String, dynamic>? bookData,
     required String title,
     required String author,
     required String pages,
-    String? coverUrl,
     required String estTime,
   }) {
-    final totalPage = bookData?['page_count'] ??
-        bookData?['pageCount'] ??
-        (int.tryParse(pages.replaceAll(RegExp(r'[^0-9]'), '')) ?? 200);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => BookDetailScreen(
-              title: title,
-              author: author,
-              totalPage: totalPage,
-              currentPage: 0,
-              publisher: bookData?['publisher'],
-              firstPublishYear: bookData?['first_publish_year'],
-              coverUrl: coverUrl,
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 140,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8E3DD),
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
-        );
-      },
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: AppColors.cardBackground,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 140,
-              width: double.infinity,
-              child: BookCoverImage(
-                imageUrl: coverUrl,
-                height: 140,
-                width: double.infinity,
-                borderRadius: BorderRadius.circular(10),
-                fallbackTitle: title,
-              ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: AppColors.textPrimary,
             ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: AppColors.textPrimary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            author,
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textSecondary,
             ),
-            Text(
-              author,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(Icons.star, color: Colors.amber, size: 14),
-                const SizedBox(width: 4),
-                const Text(
-                  '4.8',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.star, color: Colors.amber, size: 14),
+              const SizedBox(width: 4),
+              const Text(
+                '4.8',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
                 ),
-                const Spacer(),
-                Text(
-                  pages,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textMuted,
-                  ),
+              ),
+              const Spacer(),
+              Text(
+                pages,
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textMuted,
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -8,7 +8,6 @@ import '../../auth/data/auth_service.dart';
 
 import 'account_settings_screen.dart';
 
-
 int _asInt(dynamic v, [int fallback = 0]) =>
     v is num ? v.toInt() : (int.tryParse('$v') ?? fallback);
 
@@ -141,47 +140,47 @@ class ProfileData {
 
   /// Data contoh sementara (sesuai wireframe), sampai query backend tersedia.
   factory ProfileData.mock() => const ProfileData(
-        name: 'Bima Sakti',
-        joinedAt: '2023-11-05',
-        currentStreak: 14,
-        longestStreak: 48,
-        revivalQuotaRemaining: 3,
-        pinnedBooks: [
-          ProfilePinnedBook('Bumi Manusia', 'P. A. Toer', null),
-          ProfilePinnedBook('Filosofi Teras', 'H. Manampiring', null),
-          ProfilePinnedBook('Laut Bercerita', 'Leila S. Chudori', null),
-        ],
-        dailyTargetMinutes: 25,
-        weeklyActivity: [
-          ProfileDayActivity('Sen', 35),
-          ProfileDayActivity('Sel', 50),
-          ProfileDayActivity('Rab', 20),
-          ProfileDayActivity('Kam', 45),
-          ProfileDayActivity('Jum', 60),
-          ProfileDayActivity('Sab', 70),
-          ProfileDayActivity('Min', 30),
-        ],
-        year: 2026,
-        totalMinutes: 8535,
-        totalPages: 3420,
-        growthPercent: 18,
-        monthlyTrend: [
-          ProfileMonthTrend('Jan', 0, 0),
-          ProfileMonthTrend('Feb', 14, 340),
-          ProfileMonthTrend('Mar', 38, 900),
-          ProfileMonthTrend('Apr', 66, 1600),
-          ProfileMonthTrend('Mei', 100, 2400),
-          ProfileMonthTrend('Jun', 142, 3420),
-          ProfileMonthTrend('Jul', null, null),
-        ],
-        favoriteCount: 24,
-        lastFavoriteTitle: 'Bumi Manusia',
-        targetBooks: 20,
-        finishedBooks: 12,
-        booksThisMonth: 2,
-        onTrack: true,
-        estimatedCompletion: 'Desember 2026',
-      );
+    name: 'Bima Sakti',
+    joinedAt: '2023-11-05',
+    currentStreak: 14,
+    longestStreak: 48,
+    revivalQuotaRemaining: 3,
+    pinnedBooks: [
+      ProfilePinnedBook('Bumi Manusia', 'P. A. Toer', null),
+      ProfilePinnedBook('Filosofi Teras', 'H. Manampiring', null),
+      ProfilePinnedBook('Laut Bercerita', 'Leila S. Chudori', null),
+    ],
+    dailyTargetMinutes: 25,
+    weeklyActivity: [
+      ProfileDayActivity('Sen', 35),
+      ProfileDayActivity('Sel', 50),
+      ProfileDayActivity('Rab', 20),
+      ProfileDayActivity('Kam', 45),
+      ProfileDayActivity('Jum', 60),
+      ProfileDayActivity('Sab', 70),
+      ProfileDayActivity('Min', 30),
+    ],
+    year: 2026,
+    totalMinutes: 8535,
+    totalPages: 3420,
+    growthPercent: 18,
+    monthlyTrend: [
+      ProfileMonthTrend('Jan', 0, 0),
+      ProfileMonthTrend('Feb', 14, 340),
+      ProfileMonthTrend('Mar', 38, 900),
+      ProfileMonthTrend('Apr', 66, 1600),
+      ProfileMonthTrend('Mei', 100, 2400),
+      ProfileMonthTrend('Jun', 142, 3420),
+      ProfileMonthTrend('Jul', null, null),
+    ],
+    favoriteCount: 24,
+    lastFavoriteTitle: 'Bumi Manusia',
+    targetBooks: 20,
+    finishedBooks: 12,
+    booksThisMonth: 2,
+    onTrack: true,
+    estimatedCompletion: 'Desember 2026',
+  );
 }
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -216,9 +215,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       widget.onSeeAllFavorites!();
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const FavoriteBooksScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const FavoriteBooksScreen()));
   }
 
   @override
@@ -300,17 +298,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   String _fmtInt(int n) => n.toString().replaceAllMapped(
-        RegExp(r'\B(?=(\d{3})+(?!\d))'),
-        (m) => '.',
-      );
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (m) => '.',
+  );
 
   String _fmtDecimal(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
 
   BoxDecoration _cardDecoration({double radius = 16}) => BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: AppColors.border),
-      );
+    color: AppColors.cardBackground,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: AppColors.border),
+  );
 
   Widget _buildPill(
     String text, {
@@ -319,7 +317,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     Color? fg,
     bool outlined = false,
     double fontSize = 12,
-    EdgeInsets padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    EdgeInsets padding = const EdgeInsets.symmetric(
+      horizontal: 10,
+      vertical: 6,
+    ),
   }) {
     final color = fg ?? AppColors.textSecondary;
     return Container(
@@ -682,8 +683,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             Icons.push_pin,
             'Buku Favorit Tersemat (${books.length}/3)',
             trailing: GestureDetector(
-              onTap: () {
-              },
+              onTap: () {},
               child: const Text(
                 'Kelola',
                 style: TextStyle(
@@ -929,8 +929,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     const double maxBar = 110;
     const double labelH = 34;
-    final maxVal =
-        data.map((e) => e.minutes).fold<int>(1, (a, b) => a > b ? a : b);
+    final maxVal = data
+        .map((e) => e.minutes)
+        .fold<int>(1, (a, b) => a > b ? a : b);
     double h(int v) => v / maxVal * maxBar;
 
     return Column(
@@ -1042,7 +1043,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  // --- Tren waktu & halaman 
+  // --- Tren waktu & halaman
 
   Widget _buildTrendSection(ProfileData d) {
     final trend = d.monthlyTrend;
@@ -1050,7 +1051,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ? '${d.totalMinutes ~/ 60} Jam'
         : '${_fmtInt(d.totalPages)} Hal';
 
-    // Nilai grafik 
+    // Nilai grafik
     final List<double?> values = trend
         .map<double?>((m) => _showDuration ? m.hours : m.pages?.toDouble())
         .toList();
@@ -1254,29 +1255,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _buildToggle() {
     Widget seg(String text, bool selected, bool value) => Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _showDuration = value),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? AppColors.primary : Colors.transparent,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Text(
-                text,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: selected ? Colors.white : AppColors.textSecondary,
-                ),
-              ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _showDuration = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Text(
+            text,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: selected ? Colors.white : AppColors.textSecondary,
             ),
           ),
-        );
+        ),
+      ),
+    );
 
     return Container(
       width: double.infinity,
@@ -1723,10 +1724,12 @@ class _TrendPainter extends CustomPainter {
     for (var i = 0; i < slots; i++) {
       final v = values[i];
       if (v == null) continue;
-      pts.add(Offset(
-        dx * (i + 0.5),
-        size.height - bottomPad - (v / safeMax) * usableH,
-      ));
+      pts.add(
+        Offset(
+          dx * (i + 0.5),
+          size.height - bottomPad - (v / safeMax) * usableH,
+        ),
+      );
     }
     if (pts.isEmpty) return;
 
@@ -1750,10 +1753,7 @@ class _TrendPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            lineColor.withAlpha(90),
-            lineColor.withAlpha(0),
-          ],
+          colors: [lineColor.withAlpha(90), lineColor.withAlpha(0)],
         ).createShader(Offset.zero & size),
     );
 
