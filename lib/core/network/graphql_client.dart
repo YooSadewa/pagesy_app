@@ -22,7 +22,7 @@ final graphQLClientProvider = Provider<ValueNotifier<GraphQLClient>>((ref) {
 
   // Gunakan TimeoutHttpClient dengan durasi 30 detik agar pencarian pertama yang memanggil API eksternal aman dari timeout
   final HttpLink httpLink = HttpLink(
-    'http://127.0.0.1:8000/pagesy', // Sesuaikan jika menggunakan Android Emulator (10.0.2.2)
+    'http://127.0.0.1:8000/pagesy',
     httpClient: TimeoutHttpClient(const Duration(seconds: 30)),
   );
 
@@ -35,6 +35,7 @@ final graphQLClientProvider = Provider<ValueNotifier<GraphQLClient>>((ref) {
     GraphQLClient(
       link: authLink.concat(httpLink),
       cache: GraphQLCache(store: InMemoryStore()),
+      queryRequestTimeout: const Duration(seconds: 40),
     ),
   );
 

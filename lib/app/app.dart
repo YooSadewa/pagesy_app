@@ -9,6 +9,7 @@ import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
+import '../features/auth/presentation/reset_password_screen.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
@@ -34,6 +35,20 @@ class App extends ConsumerWidget {
           '/register': (context) => const RegisterScreen(),
           '/forgot-password': (context) => const ForgotPasswordScreen(),
           '/home': (context) => const HomeScreen(),
+        },
+     onGenerateRoute: (settings) {
+          final uri = Uri.parse(settings.name ?? '');
+          
+          if (uri.path == '/reset-password') {
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (context) => ResetPasswordScreen(
+                token: uri.queryParameters['token'] ?? '',
+                email: uri.queryParameters['email'] ?? '',
+              ),
+            );
+          }
+          return null;
         },
       ),
     );

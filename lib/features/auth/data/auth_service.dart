@@ -74,6 +74,30 @@ class AuthService {
     await _storage.clearToken();
   }
 
+  Future<void> forgotPassword(String email) async {
+    final r = await _client.mutate(MutationOptions(
+      document: gql(r'''
+        mutation($e: String!) { forgotPassword(email: $e) { message } }'''),
+      variables: {'e': email},
+    ));
+    _unwrap(r, 'forgotPassword');
+  }
+
+  Future<void> resetPassword({
+    required String token,
+    required String email,
+    required String password,
+  }) async {
+    final r = await _client.mutate(MutationOptions(
+      document: gql(r'''
+        mutation($i: ResetPasswordInput!) { resetPassword(input: $i) { message } }'''),
+      variables: {
+        'i': {'token': token, 'email': email, 'password': password},
+      },
+    ));
+    _unwrap(r, 'resetPassword');
+  }
+
   /// true jika token tersimpan dan masih valid di server
   Future<bool> hasValidSession() async {
     if (await _storage.readToken() == null) return false;
