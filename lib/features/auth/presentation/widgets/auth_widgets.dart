@@ -138,6 +138,8 @@ class AuthTextField extends StatelessWidget {
   final TextEditingController? controller;
   final TextInputType? keyboardType;
   final Widget? trailingLabel;
+  final String? errorText; 
+  final ValueChanged<String>? onChanged; 
 
   const AuthTextField({
     super.key,
@@ -149,10 +151,14 @@ class AuthTextField extends StatelessWidget {
     this.controller,
     this.keyboardType,
     this.trailingLabel,
+    this.errorText,
+    this.onChanged, 
   });
 
   @override
   Widget build(BuildContext context) {
+    final hasError = errorText != null && errorText!.isNotEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -174,15 +180,23 @@ class AuthTextField extends StatelessWidget {
         Container(
           height: 52,
           decoration: BoxDecoration(
-            color: const Color(0xFFF3ECE4),
+            color: hasError
+                ? const Color(0xFFFFF7F5)
+                : const Color(0xFFF3ECE4),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFEADBCE), width: 1.2),
+            border: Border.all(
+              color: hasError
+                  ? const Color(0xFFD9534F)
+                  : const Color(0xFFEADBCE),
+              width: 1.2,
+            ),
           ),
           child: Center(
             child: TextField(
               controller: controller,
               obscureText: obscureText,
               keyboardType: keyboardType,
+              onChanged: onChanged,
               style: const TextStyle(
                 fontSize: 14,
                 color: Color(0xFF2B241E),
@@ -207,8 +221,36 @@ class AuthTextField extends StatelessWidget {
             ),
           ),
         ),
+        if (hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.error_outline_rounded,
+                    size: 14,
+                    color: Color(0xFFB3261E),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    errorText!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.3,
+                      color: Color(0xFFB3261E),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
 }
-
