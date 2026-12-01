@@ -52,9 +52,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (name.isEmpty) errors['name'] = 'Nama wajib diisi';
     if (username.isEmpty) {
       errors['username'] = 'Nama pengguna wajib diisi';
-    } else if (!RegExp(r'^[A-Za-z0-9_.]{3,30}$').hasMatch(username)) {
+    } else if (!RegExp(r'^[a-z0-9._]{3,30}$').hasMatch(username)) {
       errors['username'] =
-          'Nama pengguna 3-30 karakter: huruf, angka, titik, atau garis bawah';
+          'Nama pengguna 3-30 karakter: huruf kecil, angka, titik (.), atau garis bawah (_), tanpa spasi';
     }
     if (!email.contains('@')) errors['email'] = 'Format email tidak valid';
     if (password.length < 8) {

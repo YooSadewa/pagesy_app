@@ -1,169 +1,70 @@
 import 'package:flutter/material.dart';
-import 'package:graphql_flutter/graphql_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
-import 'package:pagesy_frontend/core/constants/api_constants.dart';
 
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_header.dart';
+import '../../auth/data/auth_service.dart' show ApiException;
+import '../../books/data/book_model.dart';
+import '../../books/presentation/pages/book_detail_screen.dart';
+import '../../reading_session/data/reading_session_manager.dart';
+import '../../reading_session/presentation/reading_session_screen.dart';
+import '../data/home_service.dart';
 
-// 1. Query GraphQL dengan Parameter Variabel userId
-const String getHomeDataQuery = r"""
-  query GetHomeData($userId: ID!) {
-    homeData(user_id: $userId) {
-      user {
-        name
-        username
-      }
-      streak {
-        currentStreak
-        longestStreak
-        revivalQuotaRemaining
-      }
-      readingBooks {
-        id
-        currentPage
-        status
-        book {
-          title
-          page_count   # Diubah dari pageCount
-          publisher
-          authors {
-            author_name
-          }
-        }
-      }
-      recommendations {
-        id
-        title
-        page_count     # Diubah dari pageCount
-        first_publish_year # Diubah dari firstPublishYear
-        authors {
-          author_name
-        }
-      }
-    }
-  }
-""";
-
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final homeAsync = ref.watch(homeDataProvider);
 
-class _HomeScreenState extends State<HomeScreen> {
-  // Data dummy/mock untuk mode offline / tanpa API backend
-  static final Map<String, dynamic> _mockHomeData = {
-    'user': {
-      'name': 'Bima Satria',
-      'username': 'bimasatria',
-    },
-    'streak': {
-      'currentStreak': 7,
-      'longestStreak': 14,
-      'revivalQuotaRemaining': 2,
-    },
-    'readingBooks': [
-      {
-        'id': '1',
-        'currentPage': 142,
-        'status': 'READING',
-        'book': {
-          'title': 'Sapiens: Riwayat Singkat Umat Manusia',
-          'page_count': 512,
-          'pageCount': 512,
-          'publisher': 'Kepustakaan Populer Gramedia',
-          'authors': [
-            {'author_name': 'Yuval Noah Harari'}
-          ],
-        },
-      },
-    ],
-    'recommendations': [
-      {
-        'id': '2',
-        'title': 'Atomic Habits',
-        'page_count': 356,
-        'pageCount': 356,
-        'first_publish_year': 2018,
-        'authors': [
-          {'author_name': 'James Clear'}
-        ],
-      },
-      {
-        'id': '3',
-        'title': 'Filosofi Teras',
-        'page_count': 346,
-        'pageCount': 346,
-        'first_publish_year': 2019,
-        'authors': [
-          {'author_name': 'Henry Manampiring'}
-        ],
-      },
-      {
-        'id': '4',
-        'title': 'Bumi Manusia',
-        'page_count': 535,
-        'pageCount': 535,
-        'first_publish_year': 1980,
-        'authors': [
-          {'author_name': 'Pramoedya Ananta Toer'}
-        ],
-      },
-    ],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    // Jika useMockApi aktif, tampilkan langsung tanpa memanggil API / server
-    if (ApiConstants.useMockApi) {
-      return _buildHomeFromData(_mockHomeData);
-    }
-
-    return Query(
-      options: QueryOptions(
-        document: gql(getHomeDataQuery),
-        variables: const {
-          'userId':
-              '1', // Mengirim argumen user_id yang wajib di backend Laravel
-        },
-        fetchPolicy: FetchPolicy.networkOnly,
+    return homeAsync.when(
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
       ),
-      builder: (QueryResult result, {VoidCallback? refetch, FetchMore? fetchMore}) {
-        // Handle Error State: fallback ke mock data jika koneksi API backend bermasalah
-        if (result.hasException) {
-          return _buildHomeFromData(_mockHomeData);
-        }
-
-        // Handle Loading State
-        if (result.isLoading) {
-          return const Scaffold(
-            backgroundColor: AppColors.background,
-            body: Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
+      error: (error, _) => Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  error is ApiException
+                      ? error.message
+                      : 'Terjadi kesalahan. Coba lagi.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () => ref.invalidate(homeDataProvider),
+                  child: const Text('Coba lagi'),
+                ),
+              ],
             ),
-          );
-        }
-
-        // Ambil data hasil query GraphQL Laravel
-        final data = result.data?['homeData'] ?? _mockHomeData;
-        return _buildHomeFromData(data);
-      },
+          ),
+        ),
+      ),
+      data: (data) => _buildHomeFromData(context, data),
     );
   }
 
-  Widget _buildHomeFromData(Map<String, dynamic> data) {
-    final user = data['user'] as Map<String, dynamic>?;
+  Widget _buildHomeFromData(BuildContext context, Map<String, dynamic> data) {
+    final user = data['user'] as Map<String, dynamic>;
     final streak = data['streak'] as Map<String, dynamic>?;
     final readingBooks = data['readingBooks'] as List? ?? [];
-    final recommendations = data['recommendations'] as List? ?? [];
+    final genreBooks = data['genreRecommendations'] as List? ?? [];
+    final trendBooks = data['trendRecommendations'] as List? ?? [];
 
-    final userName = user?['name'] ?? 'Bima';
-    final currentStreak = streak?['currentStreak'] ?? 0;
-    final revivalQuota = streak?['revivalQuotaRemaining'] ?? 3;
+    final String username = user['username'] ?? '';
+    final int currentStreak = streak?['currentStreak'] ?? 0;
+    final int revivalQuota = streak?['revivalQuotaRemaining'] ?? 0;
 
-    // Ambil buku yang sedang dibaca pertama (jika ada)
     final activeReadingBook = readingBooks.isNotEmpty
         ? readingBooks[0]
         : null;
@@ -179,31 +80,33 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Header Section (Dinamis dengan Data User & Streak)
-              _buildHeader(userName, currentStreak),
+              // 1. Header
+              AppHeader(username: username, streakCount: currentStreak),
               const SizedBox(height: 16),
 
-              // 2. Reading Streak Card (Dinamis)
+              // 2. Reading Streak Card
               _buildStreakCard(currentStreak, revivalQuota),
               const SizedBox(height: 20),
 
-              // 3. Currently Reading Section (Dinamis dari Tabel user_books)
-              _buildCurrentlyReadingCard(activeReadingBook),
+              // 3. Currently Reading Section
+              _buildCurrentlyReadingCard(context, activeReadingBook),
               const SizedBox(height: 24),
 
-              // 4. Recommendation by Genre (Dari Database)
+              // 4. Recommendation by Genre
               _buildBookSectionFromApi(
+                context,
                 title: 'Rekomendasi Berdasarkan Genre',
                 subtitle: 'Buku yang Mungkin Cocok Untuk Kamu',
-                rawBooks: recommendations,
+                rawBooks: genreBooks,
               ),
-              const SizedBox(height: 24),
+              if (genreBooks.isNotEmpty) const SizedBox(height: 24),
 
-              // 5. Recommendation by Trend (Dari Database)
+              // 5. Recommendation by Trend
               _buildBookSectionFromApi(
+                context,
                 title: 'Rekomendasi Berdasarkan Trend',
                 subtitle: 'Koleksi Buku Favorit Pengguna Lainnya',
-                rawBooks: recommendations,
+                rawBooks: trendBooks,
               ),
               const SizedBox(height: 16),
             ],
@@ -215,89 +118,39 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // --- WIDGET BUILDERS ---
+  // --- NAVIGATION ---
 
-  Widget _buildHeader(String userName, int streakCount) {
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor: const Color(0xFFEAD8CD),
-          child: Text(
-            userName.isNotEmpty ? userName[0].toUpperCase() : 'B',
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
+  // Sama persis dengan SearchScreen._openBookDetail
+  void _openBookDetail(BuildContext context, BookModel book, {int? currentPage}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookDetailScreen(
+          book: book,
+          title: book.title,
+          author: book.primaryAuthor,
+          totalPage: book.pageCount,
+          currentPage: currentPage ?? book.userBook?.currentPage ?? 0,
+          publisher: book.publisher.isNotEmpty ? book.publisher : '-',
+          firstPublishYear: book.firstPublishYear,
+          isbn10: book.isbn10.isNotEmpty ? book.isbn10 : '-',
+          isbn13: book.isbn13 ?? '-',
+          language: book.language.isNotEmpty ? book.language : '-',
+          subjects: book.subjects.map((s) => s.name).toList(),
+          tags: book.subjects.take(3).map((s) => s.name).toList(),
+          rating: book.bookRate ?? 0.0,
+          ratingCount:
+              book.bookRate != null ? 'Rating buku' : 'Belum ada rating',
+          description: book.description.isNotEmpty
+              ? book.description
+              : 'Deskripsi buku belum tersedia.',
+          coverUrl: book.resolvedCoverUrl,
         ),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Pagesy',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              'Halo, $userName',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        const Spacer(),
-        // Streak Chip
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.local_fire_department,
-                color: AppColors.primary,
-                size: 16,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$streakCount',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: AppColors.textPrimary,
-            size: 20,
-          ),
-        ),
-      ],
+      ),
     );
   }
+
+  // --- WIDGET BUILDERS ---
 
   Widget _buildStreakCard(int currentStreak, int revivalQuota) {
     return Container(
@@ -328,60 +181,35 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        '$currentStreak Hari Beruntun',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: AppColors.textPrimary,
-                        ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$currentStreak Hari Beruntun',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: AppColors.textPrimary,
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.streakGreenBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: const [
-                            Icon(
-                              Icons.check_circle,
-                              size: 12,
-                              color: AppColors.streakGreen,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Streak Hidup',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.streakGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Tetap jaga konsistensi membaca harianmu',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      currentStreak > 0
+                          ? 'Tetap jaga konsistensi membaca harianmu'
+                          : 'Baca hari ini untuk memulai streak barumu',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
+              _buildStreakBadge(currentStreak),
             ],
           ),
           const SizedBox(height: 12),
@@ -418,7 +246,89 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCurrentlyReadingCard(Map<String, dynamic>? activeBook) {
+  Widget _buildStreakBadge(int currentStreak) {
+    final bool isAlive = currentStreak > 0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: isAlive ? AppColors.streakGreenBg : AppColors.tagOrangeBg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isAlive ? Icons.check_circle : Icons.play_circle_outline,
+            size: 12,
+            color: isAlive ? AppColors.streakGreen : AppColors.primary,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isAlive ? 'Streak Hidup' : 'Mulai Streak',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: isAlive ? AppColors.streakGreen : AppColors.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Buka layar sesi membaca untuk buku yang sedang dibaca.
+  void _startReading(
+    BuildContext context,
+    Map<String, dynamic> bookJson,
+    int currentPage,
+  ) {
+    final book = BookModel.fromJson(bookJson);
+
+    ReadingSessionManager.instance.startSession(
+      title: book.title,
+      author: book.primaryAuthor,
+      coverUrl: book.resolvedCoverUrl ?? '',
+      startPage: currentPage,
+      totalPage: book.pageCount,
+    );
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const SessionScreen()),
+    );
+  }
+
+  String _formatLastSession(String? raw) {
+    if (raw == null || raw.isEmpty) return 'Belum ada sesi membaca';
+
+    final iso = raw.replaceFirst(' ', 'T');
+    final hasZone =
+        iso.endsWith('Z') || RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(iso);
+    final parsed = DateTime.tryParse(hasZone ? iso : '${iso}Z');
+    if (parsed == null) return 'Belum ada sesi membaca';
+
+    final diff = DateTime.now().toUtc().difference(parsed.toUtc());
+
+    String ago;
+    if (diff.inMinutes < 1) {
+      ago = 'baru saja';
+    } else if (diff.inMinutes < 60) {
+      ago = '${diff.inMinutes} menit yang lalu';
+    } else if (diff.inHours < 24) {
+      ago = '${diff.inHours} jam yang lalu';
+    } else if (diff.inDays < 30) {
+      ago = '${diff.inDays} hari yang lalu';
+    } else {
+      ago = '${diff.inDays ~/ 30} bulan yang lalu';
+    }
+    return 'Sesi terakhir $ago';
+  }
+
+  Widget _buildCurrentlyReadingCard(
+    BuildContext context,
+    Map<String, dynamic>? activeBook,
+  ) {
     if (activeBook == null) {
       return Container(
         padding: const EdgeInsets.all(16),
@@ -436,15 +346,26 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final bookInfo = activeBook['book'];
-    final title = bookInfo?['title'] ?? 'Tanpa Judul';
-    final pageCount = bookInfo?['pageCount'] ?? bookInfo?['page_count'] ?? 100;
-    final currentPage = activeBook['currentPage'] ?? 0;
-    final authorName = (bookInfo?['authors'] as List?)?.isNotEmpty == true
-        ? bookInfo['authors'][0]['author_name']
-        : 'Penulis Tidak Diketahui';
+    final Map bookInfo = (activeBook['book'] as Map?) ?? const {};
+    final String title = bookInfo['title'] ?? '-';
+    final int? pageCount = bookInfo['page_count'];
+    final int currentPage = activeBook['currentPage'] ?? 0;
+    final String? coverUrl = bookInfo['cover_url'];
 
-    final double progress = pageCount > 0
+    final authors = bookInfo['authors'] as List?;
+    final String authorName = authors?.isNotEmpty == true
+        ? authors![0]['author_name']
+        : '-';
+
+    final subjects = bookInfo['subjects'] as List?;
+    final String? category = subjects?.isNotEmpty == true
+        ? subjects![0]['name']?.toString()
+        : null;
+
+    final String lastSessionText =
+        _formatLastSession(activeBook['lastSessionAt']?.toString());
+
+    final double progress = (pageCount != null && pageCount > 0)
         ? (currentPage / pageCount).clamp(0.0, 1.0)
         : 0.0;
     final int percent = (progress * 100).toInt();
@@ -498,12 +419,19 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 90,
-                    height: 125,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E0DA),
-                      borderRadius: BorderRadius.circular(8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 90,
+                      height: 125,
+                      child: coverUrl == null
+                          ? Container(color: const Color(0xFFE5E0DA))
+                          : Image.network(
+                              coverUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: const Color(0xFFE5E0DA)),
+                            ),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -511,20 +439,24 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'BUKU AKTIF',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
-                            letterSpacing: 0.5,
+                        if (category != null) ...[
+                          Text(
+                            category.toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                              letterSpacing: 0.5,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        const SizedBox(height: 4),
+                          const SizedBox(height: 4),
+                        ],
                         Text(
                           title,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 17,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textPrimary,
                             fontFamily: 'Serif',
@@ -541,12 +473,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Halaman $currentPage dari $pageCount',
+                              'Halaman $currentPage dari ${pageCount ?? '-'}',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textSecondary,
@@ -574,10 +506,57 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.schedule,
+                              size: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                lastSessionText,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: () => _startReading(
+                    context,
+                    Map<String, dynamic>.from(bookInfo),
+                    currentPage,
+                  ),
+                  icon: const Icon(Icons.timer, size: 20),
+                  label: const Text(
+                    'Mulai Baca',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -586,14 +565,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildBookSectionFromApi({
+  Widget _buildBookSectionFromApi(
+    BuildContext context, {
     required String title,
     required String subtitle,
     required List<dynamic> rawBooks,
+    VoidCallback? onSeeAll,
   }) {
     if (rawBooks.isEmpty) return const SizedBox.shrink();
 
-    // Ambil max 2 buku untuk ditampilkan di section
     final displayBooks = rawBooks.take(2).toList();
 
     return Column(
@@ -603,58 +583,85 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: AppColors.textPrimary,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+            // Tombol menuju halaman rekomendasi
+            GestureDetector(
+              onTap: onSeeAll,
+              behavior: HitTestBehavior.opaque,
+              child: const Row(
+                children: [
+                  Text(
+                    'Lihat Semua',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         const SizedBox(height: 12),
         Row(
-          children: displayBooks.map((bookData) {
-            final bookTitle = bookData['title'] ?? 'Tanpa Judul';
-            final authors = bookData['authors'] as List?;
-            final authorName = authors?.isNotEmpty == true
-                ? authors![0]['author_name']
-                : 'Penulis';
-            final pages =
-                '${bookData['pageCount'] ?? bookData['page_count'] ?? 150} Hal';
-
-            return Expanded(
-              child: Container(
-                margin: EdgeInsets.only(
-                  right:
-                      displayBooks.indexOf(bookData) == displayBooks.length - 1
-                      ? 0
-                      : 12,
-                ),
-                child: _buildBookCardItem(
-                  title: bookTitle,
-                  author: authorName,
-                  pages: pages,
-                  estTime: '~ 4.0 Jam',
-                ),
-              ),
-            );
-          }).toList(),
+          children: [
+            for (int i = 0; i < displayBooks.length; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              Expanded(child: _buildRecommendationItem(context, displayBooks[i])),
+            ],
+          ],
         ),
       ],
+    );
+  }
+
+  Widget _buildRecommendationItem(BuildContext context, dynamic bookData) {
+    final authors = bookData['authors'] as List?;
+    final String authorName = authors?.isNotEmpty == true
+        ? authors![0]['author_name']
+        : '-';
+    final pageCount = bookData['page_count'];
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openBookDetail(
+        context,
+        BookModel.fromJson(Map<String, dynamic>.from(bookData as Map)),
+      ),
+      child: _buildBookCardItem(
+        title: bookData['title'] ?? '-',
+        author: authorName,
+        pages: pageCount != null ? '$pageCount Hal' : '-',
+        coverUrl: bookData['cover_url'],
+        rating: (bookData['book_rate'] as num?)?.toDouble(),
+      ),
     );
   }
 
@@ -662,7 +669,8 @@ class _HomeScreenState extends State<HomeScreen> {
     required String title,
     required String author,
     required String pages,
-    required String estTime,
+    String? coverUrl,
+    double? rating,
   }) {
     return Container(
       padding: const EdgeInsets.all(10),
@@ -674,11 +682,19 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            height: 140,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE8E3DD),
-              borderRadius: BorderRadius.circular(10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              height: 140,
+              width: double.infinity,
+              child: coverUrl == null
+                  ? Container(color: const Color(0xFFE8E3DD))
+                  : Image.network(
+                      coverUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          Container(color: const Color(0xFFE8E3DD)),
+                    ),
             ),
           ),
           const SizedBox(height: 10),
@@ -704,16 +720,18 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(Icons.star, color: Colors.amber, size: 14),
-              const SizedBox(width: 4),
-              const Text(
-                '4.8',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+              if (rating != null) ...[
+                const Icon(Icons.star, color: Colors.amber, size: 14),
+                const SizedBox(width: 4),
+                Text(
+                  rating.toStringAsFixed(1),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
+              ],
               const Spacer(),
               Text(
                 pages,
