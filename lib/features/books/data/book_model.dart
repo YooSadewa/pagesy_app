@@ -10,6 +10,25 @@ enum BookSearchSort {
   final String label;
 }
 
+enum RecommendationType {
+  genre(
+    'GENRE',
+    'Rekomendasi Berdasarkan Genre',
+    'Buku yang Mungkin Cocok Untuk Kamu',
+  ),
+  trend(
+    'TREND',
+    'Rekomendasi Berdasarkan Trend',
+    'Koleksi Buku Favorit Pengguna Lainnya',
+  );
+
+  const RecommendationType(this.apiValue, this.title, this.subtitle);
+
+  final String apiValue;
+  final String title;
+  final String subtitle;
+}
+
 class SubjectModel {
   final String id;
   final String name;

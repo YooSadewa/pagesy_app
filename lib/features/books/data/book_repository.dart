@@ -137,6 +137,31 @@ class BookRepository {
     }
   ''';
 
+  static const String _recommendationBooksQuery = '''
+    query RecommendationBooks(
+      \$type: RecommendationType
+      \$page: Int
+      \$per_page: Int
+    ) {
+      recommendationBooks(
+        type: \$type
+        page: \$page
+        per_page: \$per_page
+      ) {
+        data {
+          $_bookFields
+        }
+        paginatorInfo {
+          total
+          current_page
+          last_page
+          per_page
+          has_more_pages
+        }
+      }
+    }
+  ''';
+
   static const String _cacheBookDetailMutation = '''
     mutation CacheBookDetail(\$workKey: String!) {
       cacheBookDetail(workKey: \$workKey) {
@@ -251,6 +276,26 @@ class BookRepository {
     return rawList
         .map((item) => BookModel.fromJson(Map<String, dynamic>.from(item as Map)))
         .toList();
+  }
+
+  Future<SearchBooksResult> getRecommendationList({
+    RecommendationType type = RecommendationType.genre,
+    int page = 1,
+    int perPage = 10,
+  }) async {
+    final result = await _client.query(
+      QueryOptions(
+        document: gql(_recommendationBooksQuery),
+        variables: {
+          'type': type.apiValue,
+          'page': page,
+          'per_page': perPage,
+        },
+        fetchPolicy: FetchPolicy.networkOnly,
+      ),
+    );
+
+    return _parseSearchPayload(result, 'recommendationBooks');
   }
 
   Future<BookModel?> cacheBookDetail(String workKey) async {

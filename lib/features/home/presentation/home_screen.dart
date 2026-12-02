@@ -8,6 +8,7 @@ import '../../../core/widgets/app_header.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
 import '../../books/data/book_model.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
+import '../../books/presentation/pages/recommendation_books_screen.dart';
 import '../../reading_session/data/reading_session_manager.dart';
 import '../../reading_session/presentation/reading_session_screen.dart';
 import '../data/home_service.dart';
@@ -95,18 +96,22 @@ class HomeScreen extends ConsumerWidget {
               // 4. Recommendation by Genre
               _buildBookSectionFromApi(
                 context,
-                title: 'Rekomendasi Berdasarkan Genre',
-                subtitle: 'Buku yang Mungkin Cocok Untuk Kamu',
+                title: RecommendationType.genre.title,
+                subtitle: RecommendationType.genre.subtitle,
                 rawBooks: genreBooks,
+                onSeeAll: () =>
+                    _openRecommendations(context, RecommendationType.genre),
               ),
               if (genreBooks.isNotEmpty) const SizedBox(height: 24),
 
               // 5. Recommendation by Trend
               _buildBookSectionFromApi(
                 context,
-                title: 'Rekomendasi Berdasarkan Trend',
-                subtitle: 'Koleksi Buku Favorit Pengguna Lainnya',
+                title: RecommendationType.trend.title,
+                subtitle: RecommendationType.trend.subtitle,
                 rawBooks: trendBooks,
+                onSeeAll: () =>
+                    _openRecommendations(context, RecommendationType.trend),
               ),
               const SizedBox(height: 16),
             ],
@@ -119,6 +124,15 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // --- NAVIGATION ---
+
+  void _openRecommendations(BuildContext context, RecommendationType type) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RecommendationBooksScreen(type: type),
+      ),
+    );
+  }
 
   // Sama persis dengan SearchScreen._openBookDetail
   void _openBookDetail(BuildContext context, BookModel book, {int? currentPage}) {
@@ -619,25 +633,33 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
             // Tombol menuju halaman rekomendasi
-            GestureDetector(
-              onTap: onSeeAll,
-              behavior: HitTestBehavior.opaque,
-              child: const Row(
-                children: [
-                  Text(
-                    'Lihat Semua',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onSeeAll,
+                borderRadius: BorderRadius.circular(8),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Lihat Semua',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                    ],
                   ),
-                  Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: AppColors.primary,
-                  ),
-                ],
+                ),
               ),
             ),
           ],
