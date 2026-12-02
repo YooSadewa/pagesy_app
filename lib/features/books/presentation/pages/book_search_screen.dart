@@ -739,32 +739,33 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return _localFavoriteOverrides.contains(book.id) ? !base : base;
   }
 
-  void _openBookDetail(BookModel book) {
-    Navigator.push(
+  void _syncBookFromDetail(BookModel updatedBook) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _books = _books
+          .map((item) => item.id == updatedBook.id ? updatedBook : item)
+          .toList();
+    });
+  }
+
+  Future<void> _openBookDetail(BookModel book) async {
+    final result = await Navigator.push<BookModel>(
       context,
       MaterialPageRoute(
         builder: (context) => BookDetailScreen(
           book: book,
-          title: book.title,
-          author: book.primaryAuthor,
-          totalPage: book.pageCount,
+          bookId: book.id > 0 ? book.id : null,
+          workKey: book.bookApiKey.isNotEmpty ? book.bookApiKey : null,
+          onBookUpdated: _syncBookFromDetail,
           currentPage: _effectiveCurrentPage(book),
-          publisher: book.publisher.isNotEmpty ? book.publisher : '-',
-          firstPublishYear: book.firstPublishYear,
-          isbn10: book.isbn10.isNotEmpty ? book.isbn10 : '-',
-          isbn13: book.isbn13 ?? '-',
-          language: book.language.isNotEmpty ? book.language : '-',
-          subjects: book.subjects.map((s) => s.name).toList(),
-          tags: book.subjects.take(3).map((s) => s.name).toList(),
-          rating: book.bookRate ?? 0.0,
-          ratingCount: book.bookRate != null ? 'Rating buku' : 'Belum ada rating',
-          description: book.description.isNotEmpty
-              ? book.description
-              : 'Deskripsi buku belum tersedia.',
-          coverUrl: book.resolvedCoverUrl,
         ),
       ),
     );
+    if (result != null) {
+      _syncBookFromDetail(result);
+    }
   }
 
   Widget _buildBookCard(BookModel book) {

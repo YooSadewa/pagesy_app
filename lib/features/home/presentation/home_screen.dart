@@ -5,6 +5,8 @@ import 'package:pagesy_frontend/core/constants/api_constants.dart';
 
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../books/data/book_model.dart';
+import '../../books/presentation/pages/book_detail_screen.dart';
 
 // 1. Query GraphQL dengan Parameter Variabel userId
 const String getHomeDataQuery = r"""
@@ -23,22 +25,52 @@ const String getHomeDataQuery = r"""
         id
         currentPage
         status
+        isFavorite
+        isPinned
+        estimatedDate
         book {
+          id
+          book_api_key
           title
-          page_count   # Diubah dari pageCount
+          cover_id
+          cover_url
+          page_count
           publisher
+          first_publish_year
+          book_rate
+          description
+          language
+          isbn_10
+          isbn_13
           authors {
             author_name
+          }
+          subjects {
+            id
+            name
           }
         }
       }
       recommendations {
         id
+        book_api_key
         title
-        page_count     # Diubah dari pageCount
-        first_publish_year # Diubah dari firstPublishYear
+        cover_id
+        cover_url
+        page_count
+        publisher
+        first_publish_year
+        book_rate
+        description
+        language
+        isbn_10
+        isbn_13
         authors {
           author_name
+        }
+        subjects {
+          id
+          name
         }
       }
     }
@@ -418,6 +450,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openBookDetailFromMap(
+    Map<String, dynamic> rawBook, {
+    Map<String, dynamic>? rawUserBook,
+  }) {
+    final normalizedBook = Map<String, dynamic>.from(rawBook);
+    if (normalizedBook['page_count'] == null && normalizedBook['pageCount'] != null) {
+      normalizedBook['page_count'] = normalizedBook['pageCount'];
+    }
+    if (rawUserBook != null) {
+      normalizedBook['user_book'] = Map<String, dynamic>.from(rawUserBook);
+    }
+
+    final book = BookModel.fromJson(normalizedBook);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookDetailScreen(
+          book: book,
+          bookId: book.id > 0 ? book.id : null,
+          workKey: book.bookApiKey.isNotEmpty ? book.bookApiKey : null,
+        ),
+      ),
+    );
+  }
+
   Widget _buildCurrentlyReadingCard(Map<String, dynamic>? activeBook) {
     if (activeBook == null) {
       return Container(
@@ -486,13 +543,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
-          ),
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: bookInfo is Map
+              ? () => _openBookDetailFromMap(
+                    Map<String, dynamic>.from(bookInfo),
+                    rawUserBook: activeBook,
+                  )
+              : null,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.cardBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
           child: Column(
             children: [
               Row(
@@ -582,6 +647,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
+        ),
       ],
     );
   }
@@ -636,6 +702,8 @@ class _HomeScreenState extends State<HomeScreen> {
             final pages =
                 '${bookData['pageCount'] ?? bookData['page_count'] ?? 150} Hal';
 
+            final bookRate = (bookData['book_rate'] as num?)?.toDouble();
+
             return Expanded(
               child: Container(
                 margin: EdgeInsets.only(
@@ -644,11 +712,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? 0
                       : 12,
                 ),
-                child: _buildBookCardItem(
-                  title: bookTitle,
-                  author: authorName,
-                  pages: pages,
-                  estTime: '~ 4.0 Jam',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: bookData is Map
+                      ? () => _openBookDetailFromMap(
+                            Map<String, dynamic>.from(bookData),
+                          )
+                      : null,
+                  child: _buildBookCardItem(
+                    title: bookTitle,
+                    author: authorName,
+                    pages: pages,
+                    ratingText: bookRate != null
+                        ? bookRate.toStringAsFixed(1)
+                        : '-',
+                  ),
                 ),
               ),
             );
@@ -662,7 +740,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required String title,
     required String author,
     required String pages,
-    required String estTime,
+    String ratingText = '4.8',
   }) {
     return Container(
       padding: const EdgeInsets.all(10),
@@ -706,9 +784,9 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const Icon(Icons.star, color: Colors.amber, size: 14),
               const SizedBox(width: 4),
-              const Text(
-                '4.8',
-                style: TextStyle(
+              Text(
+                ratingText,
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,

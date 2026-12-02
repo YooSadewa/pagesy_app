@@ -47,6 +47,26 @@ class UserBookStatusModel {
     this.estimatedDate,
   });
 
+  UserBookStatusModel copyWith({
+    String? id,
+    String? status,
+    int? currentPage,
+    bool? isFavorite,
+    bool? isPinned,
+    String? estimatedDate,
+    bool clearEstimatedDate = false,
+  }) {
+    return UserBookStatusModel(
+      id: id ?? this.id,
+      status: status ?? this.status,
+      currentPage: currentPage ?? this.currentPage,
+      isFavorite: isFavorite ?? this.isFavorite,
+      isPinned: isPinned ?? this.isPinned,
+      estimatedDate:
+          clearEstimatedDate ? null : (estimatedDate ?? this.estimatedDate),
+    );
+  }
+
   factory UserBookStatusModel.fromJson(Map<String, dynamic> json) {
     return UserBookStatusModel(
       id: json['id']?.toString() ?? '',
@@ -117,6 +137,103 @@ class BookModel {
       }
     }
     return null;
+  }
+
+  String? get resolvedLargeCoverUrl {
+    if (coverId.isNotEmpty) {
+      if (coverId.startsWith('http://') || coverId.startsWith('https://')) {
+        return coverId;
+      }
+      if (RegExp(r'^\d+$').hasMatch(coverId)) {
+        return 'https://covers.openlibrary.org/b/id/$coverId-L.jpg';
+      }
+    }
+    if (coverUrl != null && coverUrl!.isNotEmpty) {
+      return coverUrl!.replaceFirst('-M.jpg', '-L.jpg');
+    }
+    return null;
+  }
+
+  String get displayIsbn10 {
+    if (isbn10.isEmpty || isbn10.startsWith('OL-')) {
+      return '-';
+    }
+    return isbn10;
+  }
+
+  String get displayIsbn13 {
+    if (isbn13 == null || isbn13!.isEmpty) {
+      return '-';
+    }
+    return isbn13!;
+  }
+
+  String get displayLanguage {
+    final code = language.trim().toLowerCase();
+    if (code.isEmpty) {
+      return '-';
+    }
+    switch (code) {
+      case 'id':
+      case 'ind':
+        return 'Indonesia';
+      case 'en':
+      case 'eng':
+        return 'Inggris';
+      case 'ms':
+      case 'msa':
+      case 'may':
+        return 'Melayu';
+      case 'ja':
+      case 'jpn':
+        return 'Jepang';
+      case 'ar':
+      case 'ara':
+        return 'Arab';
+      default:
+        return language.toUpperCase();
+    }
+  }
+
+  BookModel copyWith({
+    int? id,
+    String? bookApiKey,
+    String? isbn,
+    String? isbn10,
+    String? isbn13,
+    String? title,
+    String? coverId,
+    String? coverUrl,
+    int? firstPublishYear,
+    String? language,
+    String? description,
+    int? pageCount,
+    double? bookRate,
+    String? publisher,
+    List<String>? authors,
+    List<SubjectModel>? subjects,
+    UserBookStatusModel? userBook,
+    bool clearUserBook = false,
+  }) {
+    return BookModel(
+      id: id ?? this.id,
+      bookApiKey: bookApiKey ?? this.bookApiKey,
+      isbn: isbn ?? this.isbn,
+      isbn10: isbn10 ?? this.isbn10,
+      isbn13: isbn13 ?? this.isbn13,
+      title: title ?? this.title,
+      coverId: coverId ?? this.coverId,
+      coverUrl: coverUrl ?? this.coverUrl,
+      firstPublishYear: firstPublishYear ?? this.firstPublishYear,
+      language: language ?? this.language,
+      description: description ?? this.description,
+      pageCount: pageCount ?? this.pageCount,
+      bookRate: bookRate ?? this.bookRate,
+      publisher: publisher ?? this.publisher,
+      authors: authors ?? this.authors,
+      subjects: subjects ?? this.subjects,
+      userBook: clearUserBook ? null : (userBook ?? this.userBook),
+    );
   }
 
   factory BookModel.fromJson(Map<String, dynamic> json) {

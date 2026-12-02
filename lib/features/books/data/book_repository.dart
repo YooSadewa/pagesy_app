@@ -145,6 +145,14 @@ class BookRepository {
     }
   ''';
 
+  static const String _bookDetailQuery = '''
+    query BookDetail(\$id: ID, \$workKey: String, \$refresh: Boolean) {
+      bookDetail(id: \$id, workKey: \$workKey, refresh: \$refresh) {
+        $_bookFields
+      }
+    }
+  ''';
+
   Future<SearchBooksResult> searchBooks({
     String? query,
     String? subject,
@@ -264,6 +272,35 @@ class BookRepository {
     return BookModel.fromJson(Map<String, dynamic>.from(rawBook));
   }
 
+  Future<BookModel?> getBookDetail({
+    int? id,
+    String? workKey,
+    bool refresh = false,
+  }) async {
+    final cleanWorkKey = workKey?.trim();
+    final result = await _client.query(
+      QueryOptions(
+        document: gql(_bookDetailQuery),
+        variables: <String, dynamic>{
+          if (id != null && id > 0) 'id': id.toString(),
+          if (cleanWorkKey != null && cleanWorkKey.isNotEmpty)
+            'workKey': cleanWorkKey,
+          'refresh': refresh,
+        },
+        fetchPolicy: FetchPolicy.networkOnly,
+      ),
+    );
+
+    _throwIfException(result);
+
+    final rawBook = result.data?['bookDetail'];
+    if (rawBook is! Map) {
+      return null;
+    }
+
+    return BookModel.fromJson(Map<String, dynamic>.from(rawBook));
+  }
+
   Map<String, dynamic> _buildSearchVariables({
     String? query,
     String? subject,
@@ -331,7 +368,14 @@ class BookRepository {
       );
     }
 
-    throw BookRepositoryException(graphqlErrors.first.message);
+    final message = graphqlErrors.first.message;
+    if (message.toLowerCase().contains('unauthenticated')) {
+      throw const BookRepositoryException(
+        'Sesi berakhir atau belum masuk. Silakan login terlebih dahulu.',
+      );
+    }
+
+    throw BookRepositoryException(message);
   }
 }
 

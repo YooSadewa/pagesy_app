@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../core/theme/app_color.dart';
 import '../../../reading_session/data/reading_session_manager.dart';
 import '../../../reading_session/presentation/reading_session_screen.dart';
 import '../../data/book_model.dart';
+import '../../data/book_repository.dart';
 import '../widgets/book_about_section.dart';
 import '../widgets/book_bottom_action_bar.dart';
 import '../widgets/book_cover_3d.dart';
@@ -10,8 +14,12 @@ import '../widgets/book_header_info.dart';
 import '../widgets/book_reading_progress_card.dart';
 import '../widgets/book_specifications_section.dart';
 
-class BookDetailScreen extends StatefulWidget {
+class BookDetailScreen extends ConsumerStatefulWidget {
   final BookModel? book;
+  final int? bookId;
+  final String? workKey;
+  final ValueChanged<BookModel>? onBookUpdated;
+
   final int? currentPage;
   final int? totalPage;
   final String? title;
@@ -34,6 +42,9 @@ class BookDetailScreen extends StatefulWidget {
   const BookDetailScreen({
     super.key,
     this.book,
+    this.bookId,
+    this.workKey,
+    this.onBookUpdated,
     this.currentPage,
     this.totalPage,
     this.title,
@@ -55,103 +66,314 @@ class BookDetailScreen extends StatefulWidget {
   });
 
   @override
-  State<BookDetailScreen> createState() => _BookDetailScreenState();
+  ConsumerState<BookDetailScreen> createState() => _BookDetailScreenState();
 }
 
-class _BookDetailScreenState extends State<BookDetailScreen> {
-  bool _isBookmarked = true;
+class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
+  BookModel? _book;
+  bool _isBookmarked = false;
+  bool _isLoadingDetail = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _book = widget.book;
+    _isBookmarked = widget.book?.userBook?.isFavorite ?? false;
+
+    final hasTarget = (_effectiveBookId != null && _effectiveBookId! > 0) ||
+        (_effectiveWorkKey != null && _effectiveWorkKey!.isNotEmpty);
+
+    if (hasTarget) {
+      _isLoadingDetail = _book == null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _fetchBookDetail();
+        }
+      });
+    }
+  }
+
+  int? get _effectiveBookId => widget.bookId ?? _book?.id ?? widget.book?.id;
+
+  String? get _effectiveWorkKey {
+    final key = widget.workKey ?? _book?.bookApiKey ?? widget.book?.bookApiKey;
+    return (key != null && key.trim().isNotEmpty) ? key.trim() : null;
+  }
+
+  Future<void> _fetchBookDetail({bool refresh = false}) async {
+    final id = _effectiveBookId;
+    final workKey = _effectiveWorkKey;
+    if ((id == null || id <= 0) && (workKey == null || workKey.isEmpty)) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingDetail = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final fetched = await ref.read(bookRepositoryProvider).getBookDetail(
+            id: (id != null && id > 0) ? id : null,
+            workKey: workKey,
+            refresh: refresh,
+          );
+
+      if (!mounted) {
+        return;
+      }
+
+      if (fetched != null) {
+        setState(() {
+          _book = fetched;
+          _isBookmarked = fetched.userBook?.isFavorite ?? _isBookmarked;
+          _isLoadingDetail = false;
+        });
+        widget.onBookUpdated?.call(fetched);
+      } else {
+        setState(() {
+          _isLoadingDetail = false;
+          if (_book == null) {
+            _errorMessage = 'Detail buku tidak ditemukan.';
+          }
+        });
+      }
+    } on BookRepositoryException catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoadingDetail = false;
+        if (_book == null) {
+          _errorMessage = e.message;
+        }
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoadingDetail = false;
+        if (_book == null) {
+          _errorMessage = 'Gagal memuat detail buku. Silakan coba lagi.';
+        }
+      });
+    }
+  }
+
+  String get _resolvedTitle => _book?.title ?? widget.title ?? 'Detail Buku';
+
+  String? get _resolvedSubtitle => widget.subtitle;
+
+  String get _resolvedAuthor {
+    if (_book != null) {
+      return _book!.primaryAuthor;
+    }
+    return widget.author ?? 'Penulis tidak diketahui';
+  }
+
+  int get _resolvedTotalPage => _book?.pageCount ?? widget.totalPage ?? 0;
+
+  int get _resolvedCurrentPage =>
+      _book?.userBook?.currentPage ?? widget.currentPage ?? 0;
+
+  int get _resolvedPublishYear =>
+      _book?.firstPublishYear ?? widget.firstPublishYear ?? 0;
+
+  String get _resolvedPublisher {
+    final p = _book?.publisher ?? widget.publisher ?? '';
+    return p.trim().isNotEmpty ? p.trim() : '-';
+  }
+
+  String get _resolvedIsbn13 {
+    if (_book != null) {
+      return _book!.displayIsbn13;
+    }
+    final v = widget.isbn13 ?? '';
+    return v.trim().isNotEmpty ? v.trim() : '-';
+  }
+
+  String get _resolvedIsbn10 {
+    if (_book != null) {
+      return _book!.displayIsbn10;
+    }
+    final v = widget.isbn10 ?? '';
+    return v.trim().isNotEmpty && !v.startsWith('OL-') ? v.trim() : '-';
+  }
+
+  String get _resolvedLanguage {
+    if (_book != null) {
+      return _book!.displayLanguage;
+    }
+    final v = widget.language ?? '';
+    return v.trim().isNotEmpty ? v.trim() : '-';
+  }
+
+  String get _resolvedPhysicalDesc {
+    if (widget.physicalDescription != null &&
+        widget.physicalDescription!.trim().isNotEmpty) {
+      return widget.physicalDescription!.trim();
+    }
+    if (_resolvedTotalPage > 0) {
+      return '$_resolvedTotalPage halaman';
+    }
+    return '-';
+  }
+
+  List<String> get _resolvedSubjects {
+    if (_book != null) {
+      return _book!.subjects.take(5).map((s) => s.name).toList();
+    }
+    return (widget.subjects ?? const []).take(5).toList();
+  }
+
+  List<String> get _resolvedTags {
+    if (_book != null && _book!.subjects.isNotEmpty) {
+      return _book!.subjects.take(3).map((s) => s.name).toList();
+    }
+    return widget.tags ?? const [];
+  }
+
+  double? get _resolvedRating => _book?.bookRate ?? widget.rating;
+
+  String get _resolvedDescription {
+    if (_book != null && _book!.description.trim().isNotEmpty) {
+      return _book!.description.trim();
+    }
+    if (widget.description != null && widget.description!.trim().isNotEmpty) {
+      return widget.description!.trim();
+    }
+    return 'Deskripsi buku belum tersedia.';
+  }
+
+  String? get _resolvedCoverUrl =>
+      _book?.resolvedLargeCoverUrl ?? widget.coverUrl;
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.book?.title ?? widget.title ?? 'Filosofi Teras';
-    final subtitle = widget.subtitle ??
-        'Filsafat Yunani-Romawi Kuno Untuk Mental Tangguh Masa Kini';
-    final author = widget.author ?? 'Henry Manampiring';
-    final totalPage = widget.book?.pageCount ?? widget.totalPage ?? 320;
-    final currentPage = widget.currentPage ?? 142;
-    final firstPublishYear =
-        widget.book?.firstPublishYear ?? widget.firstPublishYear ?? 2019;
-    final publisher =
-        widget.book?.publisher ?? widget.publisher ?? 'Penerbit Buku Kompas';
-    final isbn13 = widget.isbn13 ?? '9786232463034';
-    final isbn10 = widget.isbn10 ?? '6232463033';
-    final language =
-        widget.book?.language ?? widget.language ?? 'Indonesia';
-    final physicalDesc =
-        widget.physicalDescription ?? 'xxviii + 297 hal. (Total 320)';
-    final tags = widget.tags ?? const ['Pengembangan Diri', 'Stoisisme'];
-    final subjects = widget.subjects ??
-        const ['Filsafat', 'Self-Improvement', 'Psikologi Populer'];
-    final rating = widget.rating ?? 4.8;
-    final ratingCount = widget.ratingCount ?? '1.2k';
-    final description = widget.book?.description.isNotEmpty == true
-        ? widget.book!.description
-        : (widget.description ??
-            'Lebih dari 2.000 tahun lalu, sebuah mazhab filsafat menemukan '
-                'akar masalah dan juga solusi dari banyak emosi negatif. '
-                'Stoisisme, atau Filosofi Teras, adalah filsafat Yunani-Romawi '
-                'kuno yang bisa membantu kita mengatasi emosi negatif dan '
-                'menghasilkan mental yang tangguh dalam menghadapi naik turunnya '
-                'kehidupan. Jauh dari kesan filsafat sebagai topik berat dan '
-                'mengawang-awang, Filosofi Teras justru bersifat praktis dan '
-                'relevan dengan kehidupan Generasi Milenial dan Gen-Z masa kini.');
+    final hasBook = _book != null || widget.title != null;
 
-    final coverUrl = widget.coverUrl ??
-        (widget.book?.coverId.isNotEmpty == true
-            ? 'https://covers.openlibrary.org/b/id/${widget.book!.coverId}-L.jpg'
-            : null);
+    if (!hasBook && _isLoadingDetail) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: _buildAppBar(context, 'Detail Buku'),
+        body: const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
+    if (!hasBook && _errorMessage != null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: _buildAppBar(context, 'Detail Buku'),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.menu_book_outlined,
+                  size: 48,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () => _fetchBookDetail(refresh: true),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Muat Ulang'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final title = _resolvedTitle;
+    final currentPage = _resolvedCurrentPage;
+    final totalPage = _resolvedTotalPage;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: _buildAppBar(context, title),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const SizedBox(height: 12),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _fetchBookDetail(refresh: true),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (_isLoadingDetail) ...[
+                const LinearProgressIndicator(
+                  minHeight: 2,
+                  color: AppColors.primary,
+                  backgroundColor: Color(0xFFE8E2DC),
+                ),
+                const SizedBox(height: 12),
+              ],
+              const SizedBox(height: 12),
 
-            BookCover3D(
-              coverUrl: coverUrl,
-              title: title,
-            ),
-            const SizedBox(height: 24),
+              BookCover3D(
+                coverUrl: _resolvedCoverUrl,
+                title: title,
+              ),
+              const SizedBox(height: 24),
 
-            BookHeaderInfo(
-              title: title,
-              subtitle: subtitle,
-              author: author,
-              totalPage: totalPage,
-              publishYear: firstPublishYear,
-              tags: tags,
-              rating: rating,
-              ratingCount: ratingCount,
-            ),
-            const SizedBox(height: 24),
+              BookHeaderInfo(
+                title: title,
+                subtitle: _resolvedSubtitle,
+                author: _resolvedAuthor,
+                totalPage: totalPage,
+                publishYear: _resolvedPublishYear,
+                tags: _resolvedTags,
+                rating: _resolvedRating,
+                ratingCount: widget.ratingCount,
+              ),
+              const SizedBox(height: 24),
 
-            BookReadingProgressCard(
-              currentPage: currentPage,
-              totalPage: totalPage,
-              onContinue: () => _navigateToSessionScreen(context),
-            ),
-            const SizedBox(height: 24),
+              BookReadingProgressCard(
+                currentPage: currentPage,
+                totalPage: totalPage,
+                onContinue: () => _navigateToSessionScreen(context),
+              ),
+              const SizedBox(height: 24),
 
-            BookAboutSection(description: description),
-            const SizedBox(height: 24),
+              BookAboutSection(description: _resolvedDescription),
+              const SizedBox(height: 24),
 
-            BookSpecificationsSection(
-              isbn13: isbn13,
-              isbn10: isbn10,
-              publisher: publisher,
-              publishYear: firstPublishYear,
-              editionInfo: widget.editionInfo ?? 'Cetakan 2020',
-              language: language,
-              physicalDesc: physicalDesc,
-              subjects: subjects,
-            ),
-            const SizedBox(height: 32),
-          ],
+              BookSpecificationsSection(
+                isbn13: _resolvedIsbn13,
+                isbn10: _resolvedIsbn10,
+                publisher: _resolvedPublisher,
+                publishYear: _resolvedPublishYear,
+                editionInfo: widget.editionInfo,
+                language: _resolvedLanguage,
+                physicalDesc: _resolvedPhysicalDesc,
+                subjects: _resolvedSubjects,
+              ),
+              const SizedBox(height: 32),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: BookBottomActionBar(
@@ -172,7 +394,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
         onPressed: () {
           if (Navigator.canPop(context)) {
-            Navigator.pop(context);
+            Navigator.pop(context, _book);
           }
         },
       ),
@@ -190,6 +412,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           const SizedBox(height: 2),
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontFamily: 'serif',
               fontSize: 15,
@@ -206,13 +430,23 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             color: AppColors.textPrimary,
             size: 20,
           ),
-          onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Tautan buku disalin'),
-                duration: Duration(seconds: 1),
-              ),
-            );
+          onPressed: () async {
+            final workKey = _effectiveWorkKey;
+            final link = (workKey != null && workKey.startsWith('/works/'))
+                ? 'https://openlibrary.org$workKey'
+                : '';
+            final shareText = link.isNotEmpty
+                ? '$_resolvedTitle oleh $_resolvedAuthor\n$link'
+                : '$_resolvedTitle oleh $_resolvedAuthor';
+            await Clipboard.setData(ClipboardData(text: shareText));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Tautan buku disalin'),
+                  duration: Duration(seconds: 1),
+                ),
+              );
+            }
           },
         ),
         IconButton(
@@ -243,21 +477,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   void _navigateToSessionScreen(BuildContext context) {
-    final title = widget.book?.title ?? widget.title ?? 'Filosofi Teras';
-    final author = widget.author ?? 'Henry Manampiring';
-    final totalPage = widget.book?.pageCount ?? widget.totalPage ?? 320;
-    final currentPage = widget.currentPage ?? 142;
-    final coverUrl = widget.coverUrl ??
-        (widget.book?.coverId.isNotEmpty == true
-            ? 'https://covers.openlibrary.org/b/id/${widget.book!.coverId}-L.jpg'
-            : '');
-
     ReadingSessionManager.instance.startSession(
-      title: title,
-      author: author,
-      coverUrl: coverUrl,
-      startPage: currentPage,
-      totalPage: totalPage,
+      title: _resolvedTitle,
+      author: _resolvedAuthor,
+      coverUrl: _resolvedCoverUrl ?? '',
+      startPage: _resolvedCurrentPage,
+      totalPage: _resolvedTotalPage,
     );
 
     Navigator.push(

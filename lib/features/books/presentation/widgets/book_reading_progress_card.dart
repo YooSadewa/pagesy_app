@@ -18,7 +18,8 @@ class BookReadingProgressCard extends StatelessWidget {
     final double progressRatio =
         totalPage > 0 ? (currentPage / totalPage).clamp(0.0, 1.0) : 0.0;
     final int progressPercent = (progressRatio * 100).round();
-    final int remainingPages = (totalPage - currentPage).clamp(0, totalPage);
+    final int remainingPages =
+        totalPage > 0 ? (totalPage - currentPage).clamp(0, totalPage) : 0;
 
     return Container(
       width: double.infinity,
@@ -92,19 +93,22 @@ class BookReadingProgressCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Halaman $currentPage dari $totalPage',
+                totalPage > 0
+                    ? 'Halaman $currentPage dari $totalPage'
+                    : 'Halaman $currentPage',
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
                 ),
               ),
-              Text(
-                'Sisa ~$remainingPages halaman',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
+              if (totalPage > 0)
+                Text(
+                  'Sisa ~$remainingPages halaman',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 16),
