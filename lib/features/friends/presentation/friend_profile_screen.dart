@@ -1,15 +1,74 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../data/friends_service.dart';
+import 'friends_providers.dart';
 
-class FriendProfileScreen extends StatelessWidget {
+class FriendProfileScreen extends ConsumerWidget {
   // Data teman yang dikirim dari halaman Daftar Teman
   final Map<String, dynamic> friend;
 
   const FriendProfileScreen({super.key, required this.friend});
 
+  // Konfirmasi lalu hapus teman lewat API
+  Future<void> _confirmRemove(BuildContext context, WidgetRef ref) async {
+    final name = friend['name'] as String;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus teman?'),
+        content: Text('$name akan dihapus dari daftar temanmu.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Hapus',
+              style: TextStyle(color: Color(0xFFC05621)),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    String message;
+    var success = false;
+    try {
+      await ref
+          .read(friendsServiceProvider)
+          .removeFriend(friend['id'] as String);
+      ref.invalidate(myFriendsProvider);
+      message = '$name dihapus dari daftar teman';
+      success = true;
+    } on FriendsException catch (e) {
+      message = e.message;
+    } catch (_) {
+      message = 'Terjadi kesalahan. Coba lagi.';
+    }
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF2B2B2B),
+          content: Text(message),
+        ),
+      );
+    if (success) navigator.pop();
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final bool isOnline = friend['isOnline'] == true;
     final String? streak = friend['streak'];
 
@@ -123,7 +182,7 @@ class FriendProfileScreen extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: () {},
+                      onPressed: () => _confirmRemove(context, ref),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFC05621),
                         foregroundColor: Colors.white,

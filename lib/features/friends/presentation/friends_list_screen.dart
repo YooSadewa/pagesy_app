@@ -157,12 +157,12 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 minimumSize: const Size(60, 32),
-                side: BorderSide(color: Colors.grey.shade300),
+                side: const BorderSide(color: Color(0xFFE2B8A3)),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8)),
               ),
               child: const Text('Profil',
-                  style: TextStyle(color: Colors.black87, fontSize: 12)),
+                  style: TextStyle(color: Color(0xFFC05621), fontSize: 12)),
             ),
           );
         },
@@ -280,15 +280,19 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
             TextField(
               controller: _searchController,
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-              decoration: InputDecoration(
-                hintText: 'Cari nama teman...',
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  borderSide: BorderSide.none,
+                   decoration: InputDecoration(
+                   hintText: 'Cari username...',
+                   prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                   filled: true,
+                   fillColor: Colors.white,
+                   contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                   enabledBorder: OutlineInputBorder(
+                   borderRadius: BorderRadius.circular(14),
+                   borderSide: BorderSide(color: Colors.grey.shade300),
+                 ),
+                  focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xFFC05621)),
                 ),
               ),
             ),
@@ -353,8 +357,10 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
             ),
             const SizedBox(height: 24),
             Text('Daftar Teman ($total)',
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            fontFamily: 'Serif')),
             const SizedBox(height: 12),
             friendsAsync.when(
               loading: () => const Padding(

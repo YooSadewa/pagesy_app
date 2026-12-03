@@ -235,7 +235,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       textInputAction: TextInputAction.search,
       style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
       decoration: InputDecoration(
-        hintText: 'Cari username atau email...',
+        hintText: 'Cari username...',
         hintStyle: const TextStyle(fontSize: 14, color: AppColors.textMuted),
         filled: true,
         fillColor: Colors.white,
