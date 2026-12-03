@@ -48,18 +48,19 @@ class FriendsService {
         .toList();
   }
 
-  Future<List<FriendUser>> searchUsers(String keyword) async {
+    Future<List<FriendCandidate>> searchUsers(String keyword) async {
     final r = await _client.query(QueryOptions(
       document: gql(r'''
         query($k: String!) {
-          searchUsers(keyword: $k) { id name username }
+          searchUsers(keyword: $k) { id name username friendship_status }
         }'''),
       variables: {'k': keyword},
       fetchPolicy: FetchPolicy.noCache,
     ));
     final list = _unwrap(r, 'searchUsers') as List;
     return list
-        .map((e) => FriendUser.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map((e) =>
+            FriendCandidate.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
   }
 

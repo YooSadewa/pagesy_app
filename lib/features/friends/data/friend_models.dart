@@ -38,3 +38,27 @@ class FriendRequest {
         createdAt: json['created_at'] as String?,
       );
 }
+
+class FriendCandidate {
+  const FriendCandidate({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.friendshipStatus,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+
+  /// none | pending | incoming | friends
+  final String friendshipStatus;
+
+  factory FriendCandidate.fromJson(Map<String, dynamic> json) =>
+      FriendCandidate(
+        id: json['id'].toString(),
+        name: json['name'] as String,
+        username: json['username'] as String,
+        friendshipStatus: json['friendship_status'] as String,
+      );
+}

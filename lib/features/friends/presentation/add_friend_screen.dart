@@ -1,99 +1,67 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../data/friend_models.dart';
+import '../data/friends_service.dart';
+import 'friends_providers.dart';
 
-enum SuggestionStatus { none, pending, friends }
+enum _RowStatus { none, pending, friends }
 
-class FriendSuggestion {
-  final String id;
-  final String name;
-  final String subtitle;
-  final SuggestionStatus status;
-
-  const FriendSuggestion({
-    required this.id,
-    required this.name,
-    required this.subtitle,
-    this.status = SuggestionStatus.none,
-  });
-
-  FriendSuggestion copyWith({SuggestionStatus? status}) => FriendSuggestion(
-        id: id,
-        name: name,
-        subtitle: subtitle,
-        status: status ?? this.status,
-      );
-}
-
-class AddFriendScreen extends StatefulWidget {
-  final List<FriendSuggestion>? suggestions;
+class AddFriendScreen extends ConsumerStatefulWidget {
   final String inviteLink;
-
   final VoidCallback? onShare;
-  final ValueChanged<FriendSuggestion>? onAdd;
 
   const AddFriendScreen({
     super.key,
-    this.suggestions,
     this.inviteLink = 'https://pagesy.app/invite/bima_sakti',
     this.onShare,
-    this.onAdd,
   });
 
   @override
-  State<AddFriendScreen> createState() => _AddFriendScreenState();
+  ConsumerState<AddFriendScreen> createState() => _AddFriendScreenState();
 }
 
-class _AddFriendScreenState extends State<AddFriendScreen> {
+class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
   static const Color _avatarBg = Color(0xFFF0E8DC);
   static const Color _peach = Color(0xFFEED5C7);
 
-  static const List<FriendSuggestion> _sampleSuggestions = [
-    FriendSuggestion(
-      id: '1',
-      name: 'Dian Sastro',
-      subtitle: 'Sedang baca Laut Bercerita',
-    ),
-    FriendSuggestion(
-      id: '2',
-      name: 'Farhan Kusuma',
-      subtitle: '4 teman sama',
-      status: SuggestionStatus.pending,
-    ),
-    FriendSuggestion(
-      id: '3',
-      name: 'Nadia Utami',
-      subtitle: 'Sedang baca Gadis Kretek',
-      status: SuggestionStatus.friends,
-    ),
-    FriendSuggestion(
-      id: '4',
-      name: 'Ahmad Luqman',
-      subtitle: '2 teman sama',
-    ),
-  ];
-
   final TextEditingController _searchController = TextEditingController();
-  late List<FriendSuggestion> _items;
+  Timer? _debounce;
 
-  @override
-  void initState() {
-    super.initState();
-    _items = List.of(widget.suggestions ?? _sampleSuggestions);
-  }
+  // kata kunci yang sudah "mengendap" (dikirim ke API)
+  String _query = '';
+
+  // id pengguna yang barusan dikirimi permintaan dari layar ini
+  final Set<String> _sent = {};
+  // id pengguna yang permintaannya sedang dikirim
+  final Set<String> _busy = {};
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  List<FriendSuggestion> get _visible {
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _items;
-    return _items.where((s) => s.name.toLowerCase().contains(query)).toList();
+  void _onChanged(String value) {
+    setState(() {}); // untuk tombol hapus di kolom pencarian
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      setState(() => _query = value.trim());
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() => _query = '');
   }
 
   String _initials(String name) {
@@ -104,14 +72,46 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     return (list.first[0] + list[1][0]).toUpperCase();
   }
 
-  void _add(FriendSuggestion suggestion) {
-    widget.onAdd?.call(suggestion);
-    setState(() {
-      final index = _items.indexWhere((s) => s.id == suggestion.id);
-      if (index != -1) {
-        _items[index] = suggestion.copyWith(status: SuggestionStatus.pending);
-      }
-    });
+  _RowStatus _statusOf(FriendCandidate c) {
+    if (c.friendshipStatus == 'friends') return _RowStatus.friends;
+    if (_sent.contains(c.id) ||
+        c.friendshipStatus == 'pending' ||
+        c.friendshipStatus == 'incoming') {
+      return _RowStatus.pending;
+    }
+    return _RowStatus.none;
+  }
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.textPrimary,
+          content: Text(message),
+        ),
+      );
+  }
+
+  Future<void> _add(FriendCandidate c) async {
+    if (_busy.contains(c.id)) return;
+    setState(() => _busy.add(c.id));
+
+    String message;
+    try {
+      await ref.read(friendsServiceProvider).sendRequest(c.id);
+      _sent.add(c.id);
+      message = 'Permintaan dikirim ke ${c.name}';
+    } on FriendsException catch (e) {
+      message = e.message;
+    } catch (_) {
+      message = 'Terjadi kesalahan. Coba lagi.';
+    }
+
+    if (!mounted) return;
+    setState(() => _busy.remove(c.id));
+    _snack(message);
   }
 
   Future<void> _share() async {
@@ -121,21 +121,12 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     }
     await Clipboard.setData(ClipboardData(text: widget.inviteLink));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.textPrimary,
-          content: Text('Tautan undangan disalin'),
-        ),
-      );
+    _snack('Tautan undangan disalin');
   }
 
   @override
   Widget build(BuildContext context) {
-    final results = _visible;
-    final searching = _searchController.text.trim().isNotEmpty;
+    final searching = _query.length >= 2;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -156,26 +147,37 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                  _buildSearchField(),
-                  const SizedBox(height: 16),
-                  _buildInviteCard(),
-                  const SizedBox(height: 22),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2, bottom: 10),
-                    child: Text(
-                      searching ? 'Hasil Pencarian' : 'Mungkin kamu kenal',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Serif',
+                    _buildSearchField(),
+                    const SizedBox(height: 16),
+                    _buildInviteCard(),
+                    const SizedBox(height: 22),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2, bottom: 10),
+                      child: Text(
+                        searching ? 'Hasil Pencarian' : 'Cari teman',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                          fontFamily: 'Serif',
+                        ),
                       ),
                     ),
-                  ),
-                  if (results.isEmpty)
-                    _buildEmptyState()
-                  else
-                    _buildList(results),
+                    if (!searching)
+                      _buildHint()
+                    else
+                      ref.watch(searchUsersProvider(_query)).when(
+                            loading: () => const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 32),
+                              child: Center(
+                                child: CircularProgressIndicator(),
+                              ),
+                            ),
+                            error: (e, _) => _buildError(e.toString()),
+                            data: (items) => items.isEmpty
+                                ? _buildEmptyState()
+                                : _buildList(items),
+                          ),
                   ],
                 ),
               ),
@@ -229,7 +231,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
 
     return TextField(
       controller: _searchController,
-      onChanged: (_) => setState(() {}),
+      onChanged: _onChanged,
       textInputAction: TextInputAction.search,
       style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
       decoration: InputDecoration(
@@ -247,10 +249,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         suffixIcon: _searchController.text.isEmpty
             ? null
             : IconButton(
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() {});
-                },
+                onPressed: _clearSearch,
                 icon: const Icon(Icons.close_rounded, size: 18),
                 color: AppColors.textMuted,
                 tooltip: 'Hapus',
@@ -323,7 +322,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     );
   }
 
-  Widget _buildList(List<FriendSuggestion> items) {
+  Widget _buildList(List<FriendCandidate> items) {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -342,7 +341,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     );
   }
 
-  Widget _buildRow(FriendSuggestion item) {
+  Widget _buildRow(FriendCandidate item) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
@@ -383,7 +382,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  item.subtitle,
+                  '@${item.username}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -401,11 +400,12 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     );
   }
 
-  Widget _buildStatus(FriendSuggestion item) {
-    switch (item.status) {
-      case SuggestionStatus.none:
+  Widget _buildStatus(FriendCandidate item) {
+    switch (_statusOf(item)) {
+      case _RowStatus.none:
+        final busy = _busy.contains(item.id);
         return ElevatedButton(
-          onPressed: () => _add(item),
+          onPressed: busy ? null : () => _add(item),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
@@ -417,12 +417,21 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text(
-            'Tambah',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
+          child: busy
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text(
+                  'Tambah',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
         );
-      case SuggestionStatus.pending:
+      case _RowStatus.pending:
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
@@ -447,7 +456,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
             ],
           ),
         );
-      case SuggestionStatus.friends:
+      case _RowStatus.friends:
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: const [
@@ -466,7 +475,38 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     }
   }
 
+  Widget _buildHint() {
+    return _messageCard(
+      icon: Icons.person_search_outlined,
+      title: 'Cari pengguna Pagesy',
+      subtitle:
+          'Ketik minimal 2 huruf nama atau username, atau email lengkap.',
+    );
+  }
+
   Widget _buildEmptyState() {
+    return _messageCard(
+      icon: Icons.search_off_rounded,
+      title: 'Pengguna tidak ditemukan',
+      subtitle: 'Coba username atau email lain, atau undang lewat tautan.',
+    );
+  }
+
+  Widget _buildError(String message) {
+    return _messageCard(
+      icon: Icons.error_outline_rounded,
+      title: 'Gagal mencari',
+      subtitle: message,
+      onRetry: () => ref.invalidate(searchUsersProvider(_query)),
+    );
+  }
+
+  Widget _messageCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    VoidCallback? onRetry,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
@@ -475,28 +515,32 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(Icons.search_off_rounded, size: 44, color: AppColors.textMuted),
-          SizedBox(height: 12),
+          Icon(icon, size: 44, color: AppColors.textMuted),
+          const SizedBox(height: 12),
           Text(
-            'Pengguna tidak ditemukan',
-            style: TextStyle(
+            title,
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
-            'Coba username atau email lain, atau undang lewat tautan.',
+            subtitle,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
               height: 1.4,
               color: AppColors.textSecondary,
             ),
           ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: onRetry, child: const Text('Coba lagi')),
+          ],
         ],
       ),
     );

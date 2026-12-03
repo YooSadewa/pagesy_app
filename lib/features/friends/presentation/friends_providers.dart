@@ -14,7 +14,7 @@ final incomingRequestsProvider =
 });
 
 final searchUsersProvider =
-    FutureProvider.autoDispose.family<List<FriendUser>, String>(
+    FutureProvider.autoDispose.family<List<FriendCandidate>, String>(
   (ref, keyword) async {
     if (keyword.trim().length < 2) return [];
     return ref.read(friendsServiceProvider).searchUsers(keyword.trim());
