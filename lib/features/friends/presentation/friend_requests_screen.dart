@@ -1,54 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../data/friend_models.dart';
+import '../data/friends_service.dart';
+import 'friends_providers.dart';
 
-class FriendRequest {
-  final String id;
-  final String name;
-  final String timeAgo;
-
-  const FriendRequest({
-    required this.id,
-    required this.name,
-    required this.timeAgo,
-  });
-}
-
-class FriendRequestsScreen extends StatefulWidget {
-  final List<FriendRequest>? requests;
-
-  final ValueChanged<FriendRequest>? onAccept;
-  final ValueChanged<FriendRequest>? onReject;
-
-  const FriendRequestsScreen({
-    super.key,
-    this.requests,
-    this.onAccept,
-    this.onReject,
-  });
+class FriendRequestsScreen extends ConsumerStatefulWidget {
+  const FriendRequestsScreen({super.key});
 
   @override
-  State<FriendRequestsScreen> createState() => _FriendRequestsScreenState();
+  ConsumerState<FriendRequestsScreen> createState() =>
+      _FriendRequestsScreenState();
 }
 
-class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
+class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
   static const Color _avatarBg = Color(0xFFF0E8DC);
 
-  // Data contoh
-  static const List<FriendRequest> _sampleRequests = [
-    FriendRequest(id: '1', name: 'Annisa Larasati', timeAgo: '2j lalu'),
-    FriendRequest(id: '2', name: 'Rafi Pratama', timeAgo: '4j lalu'),
-    FriendRequest(id: '3', name: 'Salsa Wulandari', timeAgo: '1h lalu'),
-  ];
-
-  late List<FriendRequest> _items;
-
-  @override
-  void initState() {
-    super.initState();
-    _items = List.of(widget.requests ?? _sampleRequests);
-  }
+  // id permintaan yang sedang diproses (tombolnya dinonaktifkan)
+  final Set<String> _busy = {};
 
   String _initials(String name) {
     final list =
@@ -58,31 +30,55 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
     return (list.first[0] + list[1][0]).toUpperCase();
   }
 
-  void _resolve(FriendRequest request, {required bool accepted}) {
-    if (accepted) {
-      widget.onAccept?.call(request);
-    } else {
-      widget.onReject?.call(request);
-    }
-    setState(() => _items.removeWhere((r) => r.id == request.id));
+  // created_at dari API berformat "Y-m-d H:i:s" (diasumsikan UTC)
+  String _timeAgo(String? createdAt) {
+    if (createdAt == null) return '';
+    final t = DateTime.tryParse('${createdAt.replaceFirst(' ', 'T')}Z');
+    if (t == null) return '';
+    final d = DateTime.now().toUtc().difference(t);
+    if (d.inMinutes < 1) return 'baru saja';
+    if (d.inMinutes < 60) return '${d.inMinutes}mnt lalu';
+    if (d.inHours < 24) return '${d.inHours}j lalu';
+    return '${d.inDays}h lalu';
+  }
 
+  Future<void> _resolve(FriendRequest request, {required bool accepted}) async {
+    if (_busy.contains(request.id)) return;
+    setState(() => _busy.add(request.id));
+
+    String message;
+    try {
+      await ref
+          .read(friendsServiceProvider)
+          .respond(request.id, accept: accepted);
+      ref.invalidate(incomingRequestsProvider);
+      ref.invalidate(myFriendsProvider);
+      message = accepted
+          ? '${request.sender.name} sekarang jadi temanmu'
+          : 'Permintaan dari ${request.sender.name} ditolak';
+    } on FriendsException catch (e) {
+      message = e.message;
+    } catch (_) {
+      message = 'Terjadi kesalahan. Coba lagi.';
+    }
+
+    if (!mounted) return;
+    setState(() => _busy.remove(request.id));
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
           backgroundColor: AppColors.textPrimary,
-          content: Text(
-            accepted
-                ? '${request.name} sekarang jadi temanmu'
-                : 'Permintaan dari ${request.name} ditolak',
-          ),
+          content: Text(message),
         ),
       );
   }
 
   @override
   Widget build(BuildContext context) {
+    final requestsAsync = ref.watch(incomingRequestsProvider);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -95,27 +91,33 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
               child: _buildHeader(context),
             ),
             Expanded(
-              child: _items.isEmpty
-                  ? _buildEmptyState()
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: 2, bottom: 10),
-                          child: Text(
-                            '${_items.length} permintaan menunggu',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
+              child: requestsAsync.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (e, _) => _buildError(e.toString()),
+                data: (items) => items.isEmpty
+                    ? _buildEmptyState()
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        children: [
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(left: 2, bottom: 10),
+                            child: Text(
+                              '${items.length} permintaan menunggu',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
-                        ),
-                        for (var i = 0; i < _items.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 12),
-                          _buildRequestCard(_items[i]),
+                          for (var i = 0; i < items.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 12),
+                            _buildRequestCard(items[i]),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+              ),
             ),
           ],
         ),
@@ -158,6 +160,9 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
   }
 
   Widget _buildRequestCard(FriendRequest request) {
+    final busy = _busy.contains(request.id);
+    final name = request.sender.name;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -181,7 +186,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  _initials(request.name),
+                  _initials(name),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -195,7 +200,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 13),
                   child: Text(
-                    request.name,
+                    name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -207,7 +212,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                 ),
               ),
               Text(
-                request.timeAgo,
+                _timeAgo(request.createdAt),
                 style: const TextStyle(
                   fontSize: 11,
                   color: AppColors.textMuted,
@@ -222,7 +227,9 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                 child: SizedBox(
                   height: 44,
                   child: OutlinedButton(
-                    onPressed: () => _resolve(request, accepted: false),
+                    onPressed: busy
+                        ? null
+                        : () => _resolve(request, accepted: false),
                     style: OutlinedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: AppColors.primary,
@@ -248,7 +255,9 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                 child: SizedBox(
                   height: 44,
                   child: ElevatedButton(
-                    onPressed: () => _resolve(request, accepted: true),
+                    onPressed: busy
+                        ? null
+                        : () => _resolve(request, accepted: true),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
@@ -257,19 +266,54 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text(
-                      'Terima',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Terima',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                 ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildError(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => ref.invalidate(incomingRequestsProvider),
+              child: const Text('Coba lagi'),
+            ),
+          ],
+        ),
       ),
     );
   }

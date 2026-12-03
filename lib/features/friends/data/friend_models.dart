@@ -21,11 +21,13 @@ class FriendRequest {
     required this.id,
     required this.status,
     required this.sender,
+    this.createdAt,
   });
 
   final String id;
   final String status;
   final FriendUser sender;
+  final String? createdAt;
 
   factory FriendRequest.fromJson(Map<String, dynamic> json) => FriendRequest(
         id: json['id'].toString(),
@@ -33,5 +35,6 @@ class FriendRequest {
         sender: FriendUser.fromJson(
           Map<String, dynamic>.from(json['sender'] as Map),
         ),
+        createdAt: json['created_at'] as String?,
       );
 }

@@ -35,6 +35,7 @@ class FriendsService {
           incomingFriendRequests {
             id
             status
+            created_at
             sender { id name username }
           }
         }'''),
