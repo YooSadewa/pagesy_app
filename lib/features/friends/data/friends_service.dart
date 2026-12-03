@@ -64,6 +64,19 @@ class FriendsService {
         .toList();
   }
 
+    Future<List<FriendSuggestion>> suggestedUsers() async {
+    final r = await _client.query(QueryOptions(
+      document:
+          gql('query { suggestedUsers { id name username mutual_count } }'),
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    final list = _unwrap(r, 'suggestedUsers') as List;
+    return list
+        .map((e) =>
+            FriendSuggestion.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
   Future<void> sendRequest(String friendUserId) async {
     final r = await _client.mutate(MutationOptions(
       document: gql(r'''

@@ -20,3 +20,8 @@ final searchUsersProvider =
     return ref.read(friendsServiceProvider).searchUsers(keyword.trim());
   },
 );
+
+final suggestedUsersProvider =
+    FutureProvider.autoDispose<List<FriendSuggestion>>((ref) async {
+  return ref.read(friendsServiceProvider).suggestedUsers();
+});

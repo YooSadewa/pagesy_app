@@ -154,7 +154,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                     Padding(
                       padding: const EdgeInsets.only(left: 2, bottom: 10),
                       child: Text(
-                        searching ? 'Hasil Pencarian' : 'Cari teman',
+                          searching ? 'Hasil Pencarian' : 'Mungkin kamu kenal',
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
@@ -164,7 +164,18 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                       ),
                     ),
                     if (!searching)
-                      _buildHint()
+                      ref.watch(suggestedUsersProvider).when(
+                            loading: () => const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 32),
+                              child: Center(
+                                child: CircularProgressIndicator(),
+                              ),
+                            ),
+                            error: (e, _) => _buildHint(),
+                            data: (items) => items.isEmpty
+                                ? _buildHint()
+                                : _buildSuggestionList(items),
+                          )
                     else
                       ref.watch(searchUsersProvider(_query)).when(
                             loading: () => const Padding(
@@ -475,12 +486,100 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
     }
   }
 
+    Widget _buildSuggestionList(List<FriendSuggestion> items) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: AppColors.border),
+            _buildSuggestionRow(items[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuggestionRow(FriendSuggestion s) {
+    final candidate = FriendCandidate(
+      id: s.id,
+      name: s.name,
+      username: s.username,
+      friendshipStatus: 'none',
+    );
+    final subtitle = s.mutualCount > 0
+        ? '@${s.username} · ${s.mutualCount} teman sama'
+        : '@${s.username}';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: _avatarBg,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.border),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              _initials(s.name),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+                fontFamily: 'Serif',
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          _buildStatus(candidate),
+        ],
+      ),
+    );
+  }
+  
   Widget _buildHint() {
     return _messageCard(
       icon: Icons.person_search_outlined,
       title: 'Cari pengguna Pagesy',
       subtitle:
-          'Ketik minimal 2 huruf nama atau username, atau email lengkap.',
+          'Ketik minimal 2 huruf username atau nama.',
     );
   }
 

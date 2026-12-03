@@ -62,3 +62,25 @@ class FriendCandidate {
         friendshipStatus: json['friendship_status'] as String,
       );
 }
+
+class FriendSuggestion {
+  const FriendSuggestion({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.mutualCount,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+  final int mutualCount;
+
+  factory FriendSuggestion.fromJson(Map<String, dynamic> json) =>
+      FriendSuggestion(
+        id: json['id'].toString(),
+        name: json['name'] as String,
+        username: json['username'] as String,
+        mutualCount: (json['mutual_count'] as num).toInt(),
+      );
+}
