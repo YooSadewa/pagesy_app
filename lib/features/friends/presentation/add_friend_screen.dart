@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -14,14 +13,7 @@ import 'friends_providers.dart';
 enum _RowStatus { none, pending, friends }
 
 class AddFriendScreen extends ConsumerStatefulWidget {
-  final String inviteLink;
-  final VoidCallback? onShare;
-
-  const AddFriendScreen({
-    super.key,
-    this.inviteLink = 'https://pagesy.app/invite/bima_sakti',
-    this.onShare,
-  });
+  const AddFriendScreen({super.key});
 
   @override
   ConsumerState<AddFriendScreen> createState() => _AddFriendScreenState();
@@ -29,7 +21,6 @@ class AddFriendScreen extends ConsumerStatefulWidget {
 
 class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
   static const Color _avatarBg = Color(0xFFF0E8DC);
-  static const Color _peach = Color(0xFFEED5C7);
 
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounce;
@@ -114,16 +105,6 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
     _snack(message);
   }
 
-  Future<void> _share() async {
-    if (widget.onShare != null) {
-      widget.onShare!();
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: widget.inviteLink));
-    if (!mounted) return;
-    _snack('Tautan undangan disalin');
-  }
-
   @override
   Widget build(BuildContext context) {
     final searching = _query.length >= 2;
@@ -148,13 +129,11 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildSearchField(),
-                    const SizedBox(height: 16),
-                    _buildInviteCard(),
                     const SizedBox(height: 22),
                     Padding(
                       padding: const EdgeInsets.only(left: 2, bottom: 10),
                       child: Text(
-                          searching ? 'Hasil Pencarian' : 'Mungkin kamu kenal',
+                        searching ? 'Hasil Pencarian' : 'Mungkin kamu kenal',
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
@@ -268,67 +247,6 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
         border: border(AppColors.border),
         enabledBorder: border(AppColors.border),
         focusedBorder: border(AppColors.primary, 1.5),
-      ),
-    );
-  }
-
-  Widget _buildInviteCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.tagOrangeBg,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _peach),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: const [
-              Icon(Icons.link_rounded, size: 20, color: AppColors.primary),
-              SizedBox(width: 8),
-              Text(
-                'Undang lewat tautan',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Bagikan tautan untuk langsung berteman di Pagesy.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: ElevatedButton.icon(
-              onPressed: _share,
-              icon: const Icon(Icons.share_outlined, size: 18),
-              label: const Text(
-                'Bagikan',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -486,7 +404,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
     }
   }
 
-    Widget _buildSuggestionList(List<FriendSuggestion> items) {
+  Widget _buildSuggestionList(List<FriendSuggestion> items) {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -573,13 +491,12 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       ),
     );
   }
-  
+
   Widget _buildHint() {
     return _messageCard(
       icon: Icons.person_search_outlined,
       title: 'Cari pengguna Pagesy',
-      subtitle:
-          'Ketik minimal 2 huruf username atau nama.',
+      subtitle: 'Ketik minimal 2 huruf username atau nama.',
     );
   }
 
@@ -587,7 +504,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
     return _messageCard(
       icon: Icons.search_off_rounded,
       title: 'Pengguna tidak ditemukan',
-      subtitle: 'Coba username atau email lain, atau undang lewat tautan.',
+      subtitle: 'Coba username atau nama lain.',
     );
   }
 
