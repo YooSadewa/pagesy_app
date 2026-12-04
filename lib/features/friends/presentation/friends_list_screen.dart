@@ -8,6 +8,7 @@ import 'friends_providers.dart';
 import '../data/friend_models.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_header.dart';
 
 class SocialScreen extends ConsumerStatefulWidget {
   const SocialScreen({super.key});
@@ -202,75 +203,22 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
 
     final total = friendsAsync.maybeWhen(data: (l) => l.length, orElse: () => 0);
 
-    return Scaffold(
+        final header = ref.watch(headerInfoProvider).maybeWhen(
+          data: (h) => h,
+          orElse: () => const HeaderInfo(username: '', streak: 0),
+        );
+
+      return Scaffold(
       backgroundColor: const Color(0xFFFAF7F2),
       appBar: AppBar(
         backgroundColor: const Color(0xFFFAF7F2),
         elevation: 0,
-        title: Row(
-          children: [
-            const CircleAvatar(
-              backgroundColor: Color(0xFFF3D5C5),
-              child: Text('B',
-                  style: TextStyle(
-                      color: Color(0xFF8B4513), fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Pagesy',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black)),
-                Text('Halo, Bima',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-              ],
-            ),
-          ],
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        title: AppHeader(
+          username: header.username,
+          streakCount: header.streak,
         ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1E9E2),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: const [
-                Icon(Icons.local_fire_department,
-                    color: Color(0xFFC05621), size: 18),
-                SizedBox(width: 4),
-                Text('14',
-                    style: TextStyle(
-                        color: Color(0xFF4A3426), fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.notifications_none, color: Colors.black87),
-                Positioned(
-                  top: -1,
-                  right: -1,
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFC05621),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            onPressed: () {},
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),

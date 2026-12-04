@@ -84,3 +84,10 @@ class FriendSuggestion {
         mutualCount: (json['mutual_count'] as num).toInt(),
       );
 }
+
+class HeaderInfo {
+  const HeaderInfo({required this.username, required this.streak});
+
+  final String username;
+  final int streak;
+}

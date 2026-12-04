@@ -77,6 +77,36 @@ class FriendsService {
         .toList();
   }
 
+    Future<HeaderInfo> headerInfo() async {
+    final me = await _client.query(QueryOptions(
+      document: gql('query { me { id name username } }'),
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    final user = _unwrap(me, 'me') as Map;
+    final id = user['id'].toString();
+    final username = (user['username'] ?? user['name'] ?? '').toString();
+
+    var streak = 0;
+    try {
+      final r = await _client.query(QueryOptions(
+        document: gql(r'''
+          query($id: ID!) {
+            homeData(user_id: $id) { streak { currentStreak } }
+          }'''),
+        variables: {'id': id},
+        fetchPolicy: FetchPolicy.noCache,
+      ));
+      final s = r.data?['homeData']?['streak'];
+      if (s is Map && s['currentStreak'] != null) {
+        streak = (s['currentStreak'] as num).toInt();
+      }
+    } catch (_) {
+      // streak gagal dimuat: tampilkan 0, header tetap tampil
+    }
+
+    return HeaderInfo(username: username, streak: streak);
+  }
+
   Future<void> sendRequest(String friendUserId) async {
     final r = await _client.mutate(MutationOptions(
       document: gql(r'''
