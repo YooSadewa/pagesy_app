@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../data/friend_models.dart';
 import '../data/friends_service.dart';
 import 'friends_providers.dart';
 
@@ -67,10 +68,22 @@ class FriendProfileScreen extends ConsumerWidget {
     if (success) navigator.pop();
   }
 
+  String _compareText(FriendProfile p) {
+    final diff = p.totalBooks - p.myBooks;
+    if (diff > 0) {
+      return 'Kamu terpaut $diff buku di belakang ${p.name}. Waktunya melaju!';
+    }
+    if (diff < 0) {
+      return 'Kamu unggul ${-diff} buku dari ${p.name}. Pertahankan!';
+    }
+    return 'Jumlah bukumu sama dengan ${p.name}.';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final id = friend['id'] as String;
+    final profileAsync = ref.watch(friendProfileProvider(id));
     final bool isOnline = friend['isOnline'] == true;
-    final String? streak = friend['streak'];
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF7F2),
@@ -112,309 +125,354 @@ class FriendProfileScreen extends ConsumerWidget {
           IconButton(icon: const Icon(Icons.more_vert, color: Colors.black87), onPressed: () {}),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                children: [
-                  Stack(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFFC05621), width: 2),
-                        ),
-                        child: CircleAvatar(
-                          radius: 47,
-                          backgroundColor: const Color(0xFFF3D5C5),
-                          child: Text(
-                            friend['avatar'],
-                            style: const TextStyle(
-                              fontSize: 32,
-                              color: Color(0xFF8B4513),
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (streak != null)
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: const BoxDecoration(color: Color(0xFFC05621), shape: BoxShape.circle),
-                            child: const Icon(Icons.local_fire_department, color: Colors.white, size: 14),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(friend['name'], style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  Text(
-                    friend['username'],
-                    style: const TextStyle(fontSize: 13, color: Color(0xFFC05621), fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFAF7F2),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFEEDCCF)),
-                    ),
-                    child: const Text(
-                      '“Pecinta fiksi sastra & sejarah dunia. Membaca 1 bab sebelum tidur.”',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontStyle: FontStyle.italic, fontSize: 13, color: Colors.black87),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _confirmRemove(context, ref),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFC05621),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      icon: const Icon(Icons.check, size: 18),
-                      label: const Text('Teman Membaca', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Streak Membaca', style: TextStyle(color: Colors.grey[600], fontSize: 13)),
-                      const SizedBox(height: 4),
-                      Text(
-                        streak ?? '-',
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFFC05621)),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        streak != null ? 'Konsisten membaca setiap hari' : 'Belum memiliki streak',
-                        style: TextStyle(color: Colors.grey[500], fontSize: 12),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFFF3EE),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.local_fire_department, color: Color(0xFFC05621), size: 28),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: const [
-                          Icon(Icons.balance, size: 18, color: Colors.black87),
-                          SizedBox(width: 8),
-                          Text('Komparasi Membaca', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAF7F2),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey.shade200),
-                        ),
-                        child: const Text('5 Buku Bersama', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(friend['name'], style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                          const Text('18 Buku', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFFC05621))),
-                        ],
-                      ),
-                      const Text('Tahun 2024', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: const [
-                          Text('Kamu', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                          Text('12 Buku', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF2F4F4F))),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: LinearProgressIndicator(
-                      value: 0.6,
-                      minHeight: 8,
-                      backgroundColor: const Color(0xFF2F4F4F),
-                      valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFC05621)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Kamu terpaut 6 buku di belakang ${friend['name']}. Waktunya melaju!',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                Row(
-                  children: [
-                    Icon(Icons.menu_book, size: 18, color: Colors.black87),
-                    SizedBox(width: 8),
-                    Text('Sedang Dibaca', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  ],
+      body: profileAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  e.toString(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
                 ),
-                Text('Halaman 280 / 360', style: TextStyle(fontSize: 12, color: Color(0xFFC05621), fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(friendProfileProvider(id)),
+                  child: const Text('Coba lagi'),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 60,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(color: const Color(0xFFE6F4EA), borderRadius: BorderRadius.circular(4)),
-                              child: const Text('Fiksi Sastra', style: TextStyle(fontSize: 10, color: Colors.green, fontWeight: FontWeight.bold)),
-                            ),
-                            const SizedBox(width: 6),
-                            const Text('• Pramoedya A.T.', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        const Text('Bumi Manusia', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
-                            Text('Progres Membaca', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                            Text('78%', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: 0.78,
-                            minHeight: 6,
-                            backgroundColor: Colors.grey.shade200,
-                            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFC05621)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                Row(
-                  children: [
-                    Icon(Icons.star, size: 18, color: Color(0xFFC05621)),
-                    SizedBox(width: 8),
-                    Text('Rak Buku Favorit', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  ],
-                ),
-                Text('Lihat Semua (42)', style: TextStyle(fontSize: 12, color: Color(0xFFC05621), fontWeight: FontWeight.bold)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 180,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _buildBookCard('Gadis Kretek', 'Ratih Kumala', '5.0'),
-                  const SizedBox(width: 12),
-                  _buildBookCard('Laut Bercerita', 'Leila S. Chudori', '4.9'),
-                  const SizedBox(width: 12),
-                  _buildBookCard('Sapiens', 'Y. N. Harari', '4.8'),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
+        data: (p) => _buildBody(context, ref, p),
       ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.social),
     );
   }
 
-  Widget _buildBookCard(String title, String author, String rating) {
+  Widget _buildBody(BuildContext context, WidgetRef ref, FriendProfile p) {
+    final hasStreak = p.currentStreak > 0;
+    final total = p.totalBooks + p.myBooks;
+    final ratio = total == 0 ? 0.5 : p.totalBooks / total;
+    final reading = p.reading.isNotEmpty ? p.reading.first : null;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Column(
+              children: [
+                Stack(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFC05621), width: 2),
+                      ),
+                      child: CircleAvatar(
+                        radius: 47,
+                        backgroundColor: const Color(0xFFF3D5C5),
+                        child: Text(
+                          friend['avatar'],
+                          style: const TextStyle(
+                            fontSize: 32,
+                            color: Color(0xFF8B4513),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (hasStreak)
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(color: Color(0xFFC05621), shape: BoxShape.circle),
+                          child: const Icon(Icons.local_fire_department, color: Colors.white, size: 14),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(p.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                Text(
+                  '@${p.username}',
+                  style: const TextStyle(fontSize: 13, color: Color(0xFFC05621), fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _confirmRemove(context, ref),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFC05621),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Teman Membaca', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Streak Membaca', style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasStreak ? '${p.currentStreak} Hari' : '-',
+                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFFC05621)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasStreak
+                          ? 'Terpanjang ${p.longestStreak} hari'
+                          : 'Belum memiliki streak',
+                      style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFFF3EE),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.local_fire_department, color: Color(0xFFC05621), size: 28),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: const [
+                        Icon(Icons.balance, size: 18, color: Colors.black87),
+                        SizedBox(width: 8),
+                        Text('Komparasi Membaca', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFAF7F2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Text('${p.mutualBooks} Buku Bersama',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.name, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text('${p.totalBooks} Buku',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFFC05621))),
+                      ],
+                    ),
+                    const Text('Total buku', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text('Kamu', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text('${p.myBooks} Buku',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF2F4F4F))),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 8,
+                    backgroundColor: const Color(0xFF2F4F4F),
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFC05621)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _compareText(p),
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.menu_book, size: 18, color: Colors.black87),
+                  SizedBox(width: 8),
+                  Text('Sedang Dibaca', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                ],
+              ),
+              if (reading != null && reading.pageCount != null)
+                Text('Halaman ${reading.currentPage} / ${reading.pageCount}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFC05621), fontWeight: FontWeight.bold)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (reading == null)
+            _emptyCard('Belum ada buku yang sedang dibaca.')
+          else
+            _readingCard(reading),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.star, size: 18, color: Color(0xFFC05621)),
+                  SizedBox(width: 8),
+                  Text('Rak Buku Favorit', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                ],
+              ),
+              Text('${p.favorites.length} buku',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFFC05621), fontWeight: FontWeight.bold)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (p.favorites.isEmpty)
+            _emptyCard('Belum ada buku favorit.')
+          else
+            SizedBox(
+              height: 180,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: p.favorites.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 12),
+                itemBuilder: (_, i) => _buildBookCard(p.favorites[i].title),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyCard(String text) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+      ),
+    );
+  }
+
+  Widget _readingCard(FriendBook b) {
+    final pct = (b.pageCount != null && b.pageCount! > 0)
+        ? (b.currentPage / b.pageCount!).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 60,
+            height: 80,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(b.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Progres Membaca', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text('${(pct * 100).round()}%',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: pct,
+                    minHeight: 6,
+                    backgroundColor: Colors.grey.shade200,
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFC05621)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBookCard(String title) {
     return Container(
       width: 110,
       padding: const EdgeInsets.all(8),
@@ -435,16 +493,10 @@ class FriendProfileScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-          Text(author, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: Colors.grey[600])),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Icon(Icons.star, size: 12, color: Colors.amber),
-              const SizedBox(width: 2),
-              Text(rating, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-            ],
-          ),
+          Text(title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
         ],
       ),
     );

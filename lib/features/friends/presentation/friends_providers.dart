@@ -29,3 +29,8 @@ final suggestedUsersProvider =
 final headerInfoProvider = FutureProvider.autoDispose<HeaderInfo>((ref) async {
   return ref.read(friendsServiceProvider).headerInfo();
 });
+
+final friendProfileProvider = FutureProvider.autoDispose
+    .family<FriendProfile, String>((ref, userId) async {
+  return ref.read(friendsServiceProvider).friendProfile(userId);
+});

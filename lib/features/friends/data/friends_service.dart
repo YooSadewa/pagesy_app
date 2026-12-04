@@ -107,6 +107,25 @@ class FriendsService {
     return HeaderInfo(username: username, streak: streak);
   }
 
+    Future<FriendProfile> friendProfile(String userId) async {
+    final r = await _client.query(QueryOptions(
+      document: gql(r'''
+        query($id: ID!) {
+          friendProfile(user_id: $id) {
+            id name username
+            current_streak longest_streak
+            total_books completed_books mutual_books my_books
+            reading { id title cover_id current_page page_count }
+            favorites { id title cover_id current_page page_count }
+          }
+        }'''),
+      variables: {'id': userId},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    final data = _unwrap(r, 'friendProfile') as Map;
+    return FriendProfile.fromJson(Map<String, dynamic>.from(data));
+  }
+
   Future<void> sendRequest(String friendUserId) async {
     final r = await _client.mutate(MutationOptions(
       document: gql(r'''
