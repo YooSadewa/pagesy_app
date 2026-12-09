@@ -7,6 +7,7 @@ import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
 import 'package:pagesy_frontend/features/reading_session/data/reading_session_manager.dart';
+
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
 import '../widgets/book_cover_image.dart';
@@ -36,6 +37,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   // Simpan status favorit lokal sementara (hingga mutasi toggle favorite tersedia)
   final Set<int> _localFavoriteOverrides = {};
+  final Set<int> _togglingFavoriteIds = {};
   final Map<int, String> _localStatusOverrides = {};
   final Map<int, int> _localPageOverrides = {};
 
@@ -54,9 +56,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  Future<void> _performSearch({
-    bool resetPage = true,
-  }) async {
+  Future<void> _performSearch({bool resetPage = true}) async {
     final requestId = ++_requestSequence;
     final cleanQuery = _searchController.text.trim();
     final nextPage = resetPage ? 1 : (_paginatorInfo.currentPage + 1);
@@ -171,7 +171,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           onRefresh: () => _performSearch(resetPage: true),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 12.0,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -228,7 +231,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 48),
                     child: Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
                     ),
                   )
                 else if (_books.isEmpty)
@@ -440,10 +445,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           Expanded(
             child: Text(
               _errorMessage ?? 'Terjadi kesalahan',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF7A1C16),
-              ),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF7A1C16)),
             ),
           ),
           TextButton.icon(
@@ -534,7 +536,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       builder: (context) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 20.0,
+              vertical: 16.0,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,8 +572,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         color: isSelected
                             ? AppColors.primary
                             : AppColors.textPrimary,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
                     ),
                     trailing: isSelected
@@ -664,7 +670,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           Text(
             hasSearchQuery
                 ? 'Tidak ada buku yang cocok dengan "${_searchController.text}". '
-                    'Coba periksa ejaan atau muat ulang.'
+                      'Coba periksa ejaan atau muat ulang.'
                 : 'Belum ada buku yang tersedia saat ini.',
             textAlign: TextAlign.center,
             style: const TextStyle(
@@ -739,6 +745,85 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return _localFavoriteOverrides.contains(book.id) ? !base : base;
   }
 
+  Future<void> _toggleFavorite(BookModel book) async {
+    if (book.id <= 0 || _togglingFavoriteIds.contains(book.id)) {
+      return;
+    }
+
+    final previousFavorite = _effectiveFavorite(book);
+    final nextFavorite = !previousFavorite;
+
+    setState(() {
+      _togglingFavoriteIds.add(book.id);
+      if (_localFavoriteOverrides.contains(book.id)) {
+        _localFavoriteOverrides.remove(book.id);
+      } else {
+        _localFavoriteOverrides.add(book.id);
+      }
+    });
+
+    try {
+      final savedFavorite = await ref
+          .read(bookRepositoryProvider)
+          .setBookFavorite(bookId: book.id, isFavorite: nextFavorite);
+
+      if (!mounted) return;
+
+      final base = book.userBook?.isFavorite ?? false;
+      setState(() {
+        _togglingFavoriteIds.remove(book.id);
+        if (savedFavorite != base) {
+          _localFavoriteOverrides.add(book.id);
+        } else {
+          _localFavoriteOverrides.remove(book.id);
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedFavorite
+                ? 'Buku disimpan ke favorit'
+                : 'Buku dihapus dari favorit',
+          ),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    } on BookRepositoryException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _togglingFavoriteIds.remove(book.id);
+        if (_localFavoriteOverrides.contains(book.id)) {
+          _localFavoriteOverrides.remove(book.id);
+        } else {
+          _localFavoriteOverrides.add(book.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _togglingFavoriteIds.remove(book.id);
+        if (_localFavoriteOverrides.contains(book.id)) {
+          _localFavoriteOverrides.remove(book.id);
+        } else {
+          _localFavoriteOverrides.add(book.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memperbarui status favorit.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   void _syncBookFromDetail(BookModel updatedBook) {
     if (!mounted) {
       return;
@@ -811,15 +896,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         children: [
                           _buildStatusBadge(book, status, currentPage),
                           GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                if (_localFavoriteOverrides.contains(book.id)) {
-                                  _localFavoriteOverrides.remove(book.id);
-                                } else {
-                                  _localFavoriteOverrides.add(book.id);
-                                }
-                              });
-                            },
+                            onTap: _togglingFavoriteIds.contains(book.id)
+                                ? null
+                                : () => _toggleFavorite(book),
                             child: Icon(
                               isFavorite
                                   ? Icons.favorite
@@ -1046,9 +1125,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
     } else if (status == 'COMPLETED') {
@@ -1076,9 +1153,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
     } else {
@@ -1090,7 +1165,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Buku "${book.title}" ditambahkan ke Sedang Dibaca!'),
+              content: Text(
+                'Buku "${book.title}" ditambahkan ke Sedang Dibaca!',
+              ),
               duration: const Duration(seconds: 1),
             ),
           );
@@ -1110,9 +1187,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
     }

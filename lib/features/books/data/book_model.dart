@@ -49,6 +49,65 @@ class SubjectModel {
   }
 }
 
+class UserBookFavoriteItem {
+  final String id;
+  final String status;
+  final int currentPage;
+  final bool isFavorite;
+  final bool isPinned;
+  final String? estimatedDate;
+  final String? lastSessionAt;
+  final BookModel book;
+
+  const UserBookFavoriteItem({
+    required this.id,
+    required this.status,
+    required this.currentPage,
+    required this.isFavorite,
+    required this.isPinned,
+    this.estimatedDate,
+    this.lastSessionAt,
+    required this.book,
+  });
+
+  factory UserBookFavoriteItem.fromJson(Map<String, dynamic> json) {
+    return UserBookFavoriteItem(
+      id: json['id']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'NEW',
+      currentPage: (json['currentPage'] as num?)?.toInt() ?? 0,
+      isFavorite: (json['isFavorite'] as bool?) ?? true,
+      isPinned: (json['isPinned'] as bool?) ?? false,
+      estimatedDate: json['estimatedDate']?.toString(),
+      lastSessionAt: json['lastSessionAt']?.toString(),
+      book: BookModel.fromJson(
+        (json['book'] as Map<String, dynamic>?) ?? const {},
+      ),
+    );
+  }
+
+  UserBookFavoriteItem copyWith({
+    String? id,
+    String? status,
+    int? currentPage,
+    bool? isFavorite,
+    bool? isPinned,
+    String? estimatedDate,
+    String? lastSessionAt,
+    BookModel? book,
+  }) {
+    return UserBookFavoriteItem(
+      id: id ?? this.id,
+      status: status ?? this.status,
+      currentPage: currentPage ?? this.currentPage,
+      isFavorite: isFavorite ?? this.isFavorite,
+      isPinned: isPinned ?? this.isPinned,
+      estimatedDate: estimatedDate ?? this.estimatedDate,
+      lastSessionAt: lastSessionAt ?? this.lastSessionAt,
+      book: book ?? this.book,
+    );
+  }
+}
+
 class UserBookStatusModel {
   final String id;
   final String status;
@@ -81,8 +140,9 @@ class UserBookStatusModel {
       currentPage: currentPage ?? this.currentPage,
       isFavorite: isFavorite ?? this.isFavorite,
       isPinned: isPinned ?? this.isPinned,
-      estimatedDate:
-          clearEstimatedDate ? null : (estimatedDate ?? this.estimatedDate),
+      estimatedDate: clearEstimatedDate
+          ? null
+          : (estimatedDate ?? this.estimatedDate),
     );
   }
 
@@ -265,7 +325,8 @@ class BookModel {
     return BookModel(
       id: int.tryParse(json['id']?.toString() ?? '') ?? 0,
       bookApiKey: json['book_api_key']?.toString() ?? '',
-      isbn: json['isbn']?.toString() ??
+      isbn:
+          json['isbn']?.toString() ??
           (parsedIsbn10.isNotEmpty ? parsedIsbn10 : (parsedIsbn13 ?? '')),
       isbn10: parsedIsbn10,
       isbn13: parsedIsbn13,
@@ -279,11 +340,17 @@ class BookModel {
       bookRate: (json['book_rate'] as num?)?.toDouble(),
       publisher: json['publisher']?.toString() ?? '',
       authors: rawAuthors
-          .map((item) => (item as Map<String, dynamic>)['author_name']?.toString() ?? '')
+          .map(
+            (item) =>
+                (item as Map<String, dynamic>)['author_name']?.toString() ?? '',
+          )
           .where((name) => name.isNotEmpty)
           .toList(),
       subjects: rawSubjects
-          .map((item) => SubjectModel.fromJson(Map<String, dynamic>.from(item as Map)))
+          .map(
+            (item) =>
+                SubjectModel.fromJson(Map<String, dynamic>.from(item as Map)),
+          )
           .where((s) => s.name.isNotEmpty)
           .toList(),
       userBook: rawUserBook is Map
@@ -342,8 +409,5 @@ class SearchBooksResult {
   final List<BookModel> books;
   final SearchPaginatorInfo paginatorInfo;
 
-  const SearchBooksResult({
-    required this.books,
-    required this.paginatorInfo,
-  });
+  const SearchBooksResult({required this.books, required this.paginatorInfo});
 }

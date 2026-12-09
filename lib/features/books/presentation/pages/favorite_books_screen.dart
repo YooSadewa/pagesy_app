@@ -1,143 +1,49 @@
 import 'package:flutter/material.dart';
-import '../../../../core/constants/app_colors.dart';
-import '../../../../core/navigation/app_navigation.dart';
-import '../../../../core/widgets/app_bottom_nav_bar.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class FavoriteBook {
-  final String id;
-  final String title;
-  final String author;
-  final double? rating;
-  final String? coverUrl;
-  final bool isPinned;
-  final DateTime addedAt;
+import 'package:pagesy_frontend/core/constants/app_colors.dart';
+import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
+import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
 
-  const FavoriteBook({
-    required this.id,
-    required this.title,
-    required this.author,
-    this.rating,
-    this.coverUrl,
-    this.isPinned = false,
-    required this.addedAt,
-  });
-}
+import '../../../profile/data/profile_repository.dart';
+import '../../data/book_model.dart';
+import '../../data/book_repository.dart';
+import 'book_detail_screen.dart';
 
 enum FavoriteSort { newest, title, author }
 
-class FavoriteBooksScreen extends StatefulWidget {
-  final List<FavoriteBook>? books;
+class FavoriteBooksScreen extends ConsumerStatefulWidget {
+  final ValueChanged<BookModel>? onBookTap;
 
-  final ValueChanged<FavoriteBook>? onBookTap;
-
-  const FavoriteBooksScreen({super.key, this.books, this.onBookTap});
+  const FavoriteBooksScreen({super.key, this.onBookTap});
 
   @override
-  State<FavoriteBooksScreen> createState() => _FavoriteBooksScreenState();
+  ConsumerState<FavoriteBooksScreen> createState() =>
+      _FavoriteBooksScreenState();
 }
 
-class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
+class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
   static const Color _spine = Color(0xFFEFEAE4);
   static const Color _star = Color(0xFFF2A516);
-
-  static final List<FavoriteBook> _sampleBooks = [
-    FavoriteBook(
-      id: '1',
-      title: 'Bumi Manusia',
-      author: 'P. A. Toer',
-      rating: 4.8,
-      isPinned: true,
-      addedAt: DateTime(2026, 10, 30),
-    ),
-    FavoriteBook(
-      id: '2',
-      title: 'Filosofi Teras',
-      author: 'H. Manampiring',
-      rating: 4.8,
-      isPinned: true,
-      addedAt: DateTime(2026, 10, 29),
-    ),
-    FavoriteBook(
-      id: '3',
-      title: 'Laut Bercerita',
-      author: 'Leila S. Chudori',
-      rating: 4.8,
-      isPinned: true,
-      addedAt: DateTime(2026, 10, 28),
-    ),
-    FavoriteBook(
-      id: '4',
-      title: 'Negeri 5 Menara',
-      author: 'A. Fuadi',
-      rating: 4.8,
-      addedAt: DateTime(2026, 10, 20),
-    ),
-    FavoriteBook(
-      id: '5',
-      title: 'Laskar Pelangi',
-      author: 'Andrea Hirata',
-      rating: 4.8,
-      addedAt: DateTime(2026, 10, 15),
-    ),
-    FavoriteBook(
-      id: '6',
-      title: 'Cantik Itu Luka',
-      author: 'Eka Kurniawan',
-      rating: 4.8,
-      addedAt: DateTime(2026, 10, 10),
-    ),
-    FavoriteBook(
-      id: '7',
-      title: 'Pulang',
-      author: 'Tere Liye',
-      rating: 4.8,
-      addedAt: DateTime(2026, 9, 28),
-    ),
-    FavoriteBook(
-      id: '8',
-      title: 'Atomic Habits',
-      author: 'James Clear',
-      rating: 4.8,
-      addedAt: DateTime(2026, 9, 20),
-    ),
-    FavoriteBook(
-      id: '9',
-      title: 'Sapiens',
-      author: 'Yuval Noah Harari',
-      rating: 4.8,
-      addedAt: DateTime(2026, 9, 5),
-    ),
-  ];
+  static const int _maxPinned = 3;
 
   final TextEditingController _searchController = TextEditingController();
   FavoriteSort _sort = FavoriteSort.newest;
 
-  List<FavoriteBook> get _allBooks => widget.books ?? _sampleBooks;
+  List<UserBookFavoriteItem> _items = const [];
+  final Set<int> _pinningBookIds = {};
+  bool _isLoading = true;
+  String? _errorMessage;
+  int _requestSequence = 0;
 
-  List<FavoriteBook> get _visibleBooks {
-    final query = _searchController.text.trim().toLowerCase();
-    final list = _allBooks.where((b) {
-      if (query.isEmpty) return true;
-      return b.title.toLowerCase().contains(query) ||
-          b.author.toLowerCase().contains(query);
-    }).toList();
-
-    switch (_sort) {
-      case FavoriteSort.newest:
-        list.sort((a, b) => b.addedAt.compareTo(a.addedAt));
-        break;
-      case FavoriteSort.title:
-        list.sort(
-          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        );
-        break;
-      case FavoriteSort.author:
-        list.sort(
-          (a, b) => a.author.toLowerCase().compareTo(b.author.toLowerCase()),
-        );
-        break;
-    }
-    return list;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadFavorites();
+      }
+    });
   }
 
   @override
@@ -146,9 +52,165 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     super.dispose();
   }
 
+  int get _pinnedCount => _items.where((e) => e.isPinned).length;
+
+  Future<void> _loadFavorites() async {
+    final requestId = ++_requestSequence;
+    final query = _searchController.text.trim();
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await ref
+          .read(bookRepositoryProvider)
+          .getFavoriteBooks(search: query.isEmpty ? null : query);
+      if (!mounted || requestId != _requestSequence) return;
+
+      setState(() {
+        _items = result;
+        _isLoading = false;
+      });
+    } on BookRepositoryException catch (e) {
+      if (!mounted || requestId != _requestSequence) return;
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || requestId != _requestSequence) return;
+      setState(() {
+        _errorMessage = 'Gagal memuat daftar buku favorit.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _togglePin(UserBookFavoriteItem item) async {
+    final bookId = item.book.id;
+    if (bookId <= 0 || _pinningBookIds.contains(bookId)) return;
+
+    final nextPinned = !item.isPinned;
+    if (nextPinned && _pinnedCount >= _maxPinned) {
+      _showMessage('Maksimal $_maxPinned buku dapat disematkan ke profil.');
+      return;
+    }
+
+    final previousItems = List<UserBookFavoriteItem>.from(_items);
+
+    setState(() {
+      _pinningBookIds.add(bookId);
+      _items = _items
+          .map(
+            (e) => e.book.id == bookId ? e.copyWith(isPinned: nextPinned) : e,
+          )
+          .toList();
+    });
+
+    try {
+      await ref
+          .read(bookRepositoryProvider)
+          .setBookPinned(bookId: bookId, isPinned: nextPinned);
+
+      ref.invalidate(profileOverviewProvider(null));
+
+      if (!mounted) return;
+      _showMessage(
+        nextPinned
+            ? 'Buku disematkan ke profil ($_pinnedCount/$_maxPinned).'
+            : 'Sematan buku dilepas ($_pinnedCount/$_maxPinned).',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _items = previousItems;
+      });
+      final text = e.toString().replaceFirst('Exception: ', '');
+      _showMessage(text.isEmpty ? 'Gagal mengubah sematan buku.' : text);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pinningBookIds.remove(bookId);
+        });
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  List<UserBookFavoriteItem> get _visibleItems {
+    final query = _searchController.text.trim().toLowerCase();
+    final list = _items.where((item) {
+      if (query.isEmpty) return true;
+      final titleMatch = item.book.title.toLowerCase().contains(query);
+      final authorMatch = item.book.primaryAuthor.toLowerCase().contains(query);
+      return titleMatch || authorMatch;
+    }).toList();
+
+    switch (_sort) {
+      case FavoriteSort.newest:
+        list.sort((a, b) {
+          final aDate =
+              DateTime.tryParse(a.lastSessionAt ?? a.estimatedDate ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          final bDate =
+              DateTime.tryParse(b.lastSessionAt ?? b.estimatedDate ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          return bDate.compareTo(aDate);
+        });
+        break;
+      case FavoriteSort.title:
+        list.sort(
+          (a, b) =>
+              a.book.title.toLowerCase().compareTo(b.book.title.toLowerCase()),
+        );
+        break;
+      case FavoriteSort.author:
+        list.sort(
+          (a, b) => a.book.primaryAuthor.toLowerCase().compareTo(
+            b.book.primaryAuthor.toLowerCase(),
+          ),
+        );
+        break;
+    }
+    return list;
+  }
+
+  Future<void> _openItemDetail(UserBookFavoriteItem item) async {
+    if (widget.onBookTap != null) {
+      widget.onBookTap!(item.book);
+      return;
+    }
+
+    await Navigator.push<BookModel>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookDetailScreen(
+          book: item.book,
+          bookId: item.book.id > 0 ? item.book.id : null,
+          workKey: item.book.bookApiKey.isNotEmpty
+              ? item.book.bookApiKey
+              : null,
+          currentPage: item.currentPage,
+        ),
+      ),
+    );
+
+    if (mounted) {
+      ref.invalidate(profileOverviewProvider(null));
+      _loadFavorites();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final books = _visibleBooks;
+    final items = _visibleItems;
     final searching = _searchController.text.trim().isNotEmpty;
 
     return Scaffold(
@@ -157,12 +219,11 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
         bottom: false,
         child: Column(
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: _buildHeader(context),
             ),
-            Expanded(child: _buildContent(books, searching)),
+            Expanded(child: _buildContent(items, searching)),
           ],
         ),
       ),
@@ -170,7 +231,6 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     );
   }
 
-  // Header polos
   Widget _buildHeader(BuildContext context) {
     return Row(
       children: [
@@ -199,6 +259,22 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
             ),
           ),
         ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.cardBackground,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Text(
+            '${_items.length} buku · $_pinnedCount/$_maxPinned pin',
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -213,6 +289,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     return TextField(
       controller: _searchController,
       onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _loadFavorites(),
       textInputAction: TextInputAction.search,
       style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
       decoration: InputDecoration(
@@ -233,6 +310,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
                 onPressed: () {
                   _searchController.clear();
                   setState(() {});
+                  _loadFavorites();
                 },
                 icon: const Icon(Icons.close_rounded, size: 18),
                 color: AppColors.textMuted,
@@ -291,8 +369,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     );
   }
 
-  // Pencarian, urutan, dan grid
-  Widget _buildContent(List<FavoriteBook> books, bool searching) {
+  Widget _buildContent(List<UserBookFavoriteItem> items, bool searching) {
     return LayoutBuilder(
       builder: (context, constraints) {
         const hPad = 16.0;
@@ -300,58 +377,75 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
         final itemWidth = (constraints.maxWidth - hPad * 2 - gap * 2) / 3;
         final coverHeight = itemWidth / 0.7;
 
-        return CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildSearchField(),
-                    const SizedBox(height: 14),
-                    _buildSortRow(),
-                  ],
-                ),
-              ),
-            ),
-            if (books.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _buildEmptyState(searching),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(hPad, 0, hPad, 24),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: gap,
-                    mainAxisSpacing: 16,
-                    // tinggi sampul + ruang untuk judul dan penulis
-                    mainAxisExtent: coverHeight + 56,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (_, i) => _buildBookItem(books[i]),
-                    childCount: books.length,
+        return RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: _loadFavorites,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildSearchField(),
+                      const SizedBox(height: 14),
+                      _buildSortRow(),
+                    ],
                   ),
                 ),
               ),
-          ],
+              if (_isLoading)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  ),
+                )
+              else if (_errorMessage != null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _buildErrorState(_errorMessage!),
+                )
+              else if (items.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _buildEmptyState(searching),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(hPad, 0, hPad, 24),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: gap,
+                      mainAxisSpacing: 16,
+                      mainAxisExtent: coverHeight + 56,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (_, i) => _buildBookItem(items[i]),
+                      childCount: items.length,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildBookItem(FavoriteBook book) {
+  Widget _buildBookItem(UserBookFavoriteItem item) {
+    final book = item.book;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onBookTap == null ? null : () => widget.onBookTap!(book),
+      onTap: () => _openItemDetail(item),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(aspectRatio: 0.7, child: _buildCover(book)),
+          AspectRatio(aspectRatio: 0.7, child: _buildCover(item)),
           const SizedBox(height: 8),
           Text(
             book.title,
@@ -365,7 +459,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            book.author,
+            book.primaryAuthor,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -378,8 +472,10 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     );
   }
 
-  Widget _buildCover(FavoriteBook book) {
-    final hasImage = book.coverUrl != null && book.coverUrl!.isNotEmpty;
+  Widget _buildCover(UserBookFavoriteItem item) {
+    final coverUrl = item.book.resolvedCoverUrl;
+    final hasImage = coverUrl != null && coverUrl.isNotEmpty;
+    final isBusy = _pinningBookIds.contains(item.book.id);
 
     return Container(
       decoration: BoxDecoration(
@@ -404,9 +500,9 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
               children: [
                 if (hasImage)
                   Image.network(
-                    book.coverUrl!,
+                    coverUrl,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 Positioned(
                   left: 0,
@@ -420,7 +516,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
                     child: Align(
                       alignment: Alignment.topLeft,
                       child: Text(
-                        book.title,
+                        item.book.title,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -436,14 +532,13 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
               ],
             ),
           ),
-          if (book.rating != null)
+          if (item.book.bookRate != null)
             Positioned(
               left: 10,
               bottom: 8,
-              child: _buildRatingChip(book.rating!),
+              child: _buildRatingChip(item.book.bookRate!),
             ),
-          if (book.isPinned)
-            Positioned(top: 6, right: 6, child: _buildPinBadge()),
+          Positioned(top: 6, right: 6, child: _buildPinButton(item, isBusy)),
         ],
       ),
     );
@@ -474,16 +569,78 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     );
   }
 
-  Widget _buildPinBadge() {
-    return Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.cardBackground, width: 2),
+  Widget _buildPinButton(UserBookFavoriteItem item, bool isBusy) {
+    final pinned = item.isPinned;
+    return Material(
+      color: pinned
+          ? AppColors.primary
+          : AppColors.cardBackground.withAlpha(235),
+      shape: CircleBorder(
+        side: BorderSide(
+          color: pinned ? AppColors.cardBackground : AppColors.border,
+          width: pinned ? 2 : 1,
+        ),
       ),
-      child: const Icon(Icons.push_pin, size: 13, color: Colors.white),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: isBusy ? null : () => _togglePin(item),
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Center(
+            child: isBusy
+                ? SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: pinned ? Colors.white : AppColors.primary,
+                    ),
+                  )
+                : Icon(
+                    pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                    size: 14,
+                    color: pinned ? Colors.white : AppColors.textSecondary,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 40,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton(
+              onPressed: _loadFavorites,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -495,7 +652,9 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              searching ? Icons.search_off_rounded : Icons.bookmark_border_rounded,
+              searching
+                  ? Icons.search_off_rounded
+                  : Icons.bookmark_border_rounded,
               size: 44,
               color: AppColors.textMuted,
             ),

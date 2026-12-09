@@ -20,6 +20,168 @@ class BookRepository {
 
   final GraphQLClient _client;
 
+  static const String _setBookPinnedMutation = r'''
+  mutation SetBookPinned($input: SetBookPinnedInput!) {
+    setBookPinned(input: $input) {
+      id
+      isPinned
+      isFavorite
+      book {
+        id
+        title
+      }
+    }
+  }
+''';
+
+  Future<bool> setBookPinned({
+    required int bookId,
+    required bool isPinned,
+  }) async {
+    final result = await _client.mutate(
+      MutationOptions(
+        document: gql(_setBookPinnedMutation),
+        variables: {
+          'input': {'bookId': bookId.toString(), 'isPinned': isPinned},
+        },
+        fetchPolicy: FetchPolicy.networkOnly,
+      ),
+    );
+
+    if (result.hasException) {
+      final msg = result.exception!.graphqlErrors.isNotEmpty
+          ? result.exception!.graphqlErrors.first.message
+          : 'Gagal mengubah status sematan buku.';
+      throw Exception(msg);
+    }
+
+    final data = result.data?['setBookPinned'] as Map<String, dynamic>?;
+    return data?['isPinned'] == true;
+  }
+
+  static const String _getFavoriteBooksQuery = r'''
+  query GetFavoriteBooks($search: String, $status: String) {
+    favoriteBooks(search: $search, status: $status) {
+      id
+      status
+      currentPage
+      isFavorite
+      isPinned
+      estimatedDate
+      lastSessionAt
+      book {
+        id
+        book_api_key
+        title
+        cover_id
+        cover_url
+        isbn_10
+        isbn_13
+        book_rate
+        description
+        language
+        page_count
+        publisher
+        first_publish_year
+        authors {
+          author_name
+        }
+        subjects {
+          id
+          name
+        }
+      }
+    }
+  }
+''';
+
+  static const String _setBookFavoriteMutation = r'''
+  mutation SetBookFavorite($input: SetBookFavoriteInput!) {
+    setBookFavorite(input: $input) {
+      id
+      status
+      currentPage
+      isFavorite
+      isPinned
+      estimatedDate
+      lastSessionAt
+      book {
+        id
+        book_api_key
+        title
+        cover_id
+        cover_url
+        page_count
+        book_rate
+        authors {
+          author_name
+        }
+      }
+    }
+  }
+''';
+
+  Future<List<UserBookFavoriteItem>> getFavoriteBooks({
+    String? search,
+    String? status,
+  }) async {
+    final cleanSearch = (search != null && search.trim().isNotEmpty)
+        ? search.trim()
+        : null;
+    final cleanStatus = (status != null && status.trim().isNotEmpty)
+        ? status.trim()
+        : null;
+
+    final result = await _client.query(
+      QueryOptions(
+        document: gql(_getFavoriteBooksQuery),
+        variables: {'search': cleanSearch, 'status': cleanStatus},
+        fetchPolicy: FetchPolicy.networkOnly,
+      ),
+    );
+
+    if (result.hasException) {
+      throw BookRepositoryException(
+        result.exception?.graphqlErrors.isNotEmpty == true
+            ? result.exception!.graphqlErrors.first.message
+            : 'Gagal memuat daftar buku favorit.',
+      );
+    }
+
+    final rawList =
+        (result.data?['favoriteBooks'] as List<dynamic>?) ?? const [];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(UserBookFavoriteItem.fromJson)
+        .toList();
+  }
+
+  Future<bool> setBookFavorite({
+    required int bookId,
+    required bool isFavorite,
+  }) async {
+    final result = await _client.mutate(
+      MutationOptions(
+        document: gql(_setBookFavoriteMutation),
+        variables: {
+          'input': {'bookId': bookId.toString(), 'isFavorite': isFavorite},
+        },
+        fetchPolicy: FetchPolicy.noCache,
+      ),
+    );
+
+    if (result.hasException) {
+      throw BookRepositoryException(
+        result.exception?.graphqlErrors.isNotEmpty == true
+            ? result.exception!.graphqlErrors.first.message
+            : 'Gagal memperbarui status favorit buku.',
+      );
+    }
+
+    final updated = result.data?['setBookFavorite'] as Map<String, dynamic>?;
+    return (updated?['isFavorite'] as bool?) ?? isFavorite;
+  }
+
   static const String _bookFields = r'''
     id
     book_api_key
@@ -51,7 +213,8 @@ class BookRepository {
     }
   ''';
 
-  static const String _searchBooksQuery = '''
+  static const String _searchBooksQuery =
+      '''
     query SearchBooks(
       \$query: String
       \$subject: String
@@ -84,7 +247,8 @@ class BookRepository {
     }
   ''';
 
-  static const String _searchAndCacheBooksMutation = '''
+  static const String _searchAndCacheBooksMutation =
+      '''
     mutation SearchAndCacheBooks(
       \$query: String
       \$subject: String
@@ -129,7 +293,8 @@ class BookRepository {
     }
   ''';
 
-  static const String _recommendedBooksQuery = '''
+  static const String _recommendedBooksQuery =
+      '''
     query RecommendedBooks(\$limit: Int) {
       recommendedBooks(limit: \$limit) {
         $_bookFields
@@ -137,7 +302,8 @@ class BookRepository {
     }
   ''';
 
-  static const String _recommendationBooksQuery = '''
+  static const String _recommendationBooksQuery =
+      '''
     query RecommendationBooks(
       \$type: RecommendationType
       \$page: Int
@@ -162,7 +328,8 @@ class BookRepository {
     }
   ''';
 
-  static const String _cacheBookDetailMutation = '''
+  static const String _cacheBookDetailMutation =
+      '''
     mutation CacheBookDetail(\$workKey: String!) {
       cacheBookDetail(workKey: \$workKey) {
         $_bookFields
@@ -170,7 +337,8 @@ class BookRepository {
     }
   ''';
 
-  static const String _bookDetailQuery = '''
+  static const String _bookDetailQuery =
+      '''
     query BookDetail(\$id: ID, \$workKey: String, \$refresh: Boolean) {
       bookDetail(id: \$id, workKey: \$workKey, refresh: \$refresh) {
         $_bookFields
@@ -246,7 +414,8 @@ class BookRepository {
       QueryOptions(
         document: gql(_subjectsQuery),
         variables: {
-          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
           'limit': limit,
         },
         fetchPolicy: FetchPolicy.networkOnly,
@@ -257,7 +426,10 @@ class BookRepository {
 
     final rawList = result.data?['subjects'] as List<dynamic>? ?? const [];
     return rawList
-        .map((item) => SubjectModel.fromJson(Map<String, dynamic>.from(item as Map)))
+        .map(
+          (item) =>
+              SubjectModel.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
         .toList();
   }
 
@@ -272,9 +444,12 @@ class BookRepository {
 
     _throwIfException(result);
 
-    final rawList = result.data?['recommendedBooks'] as List<dynamic>? ?? const [];
+    final rawList =
+        result.data?['recommendedBooks'] as List<dynamic>? ?? const [];
     return rawList
-        .map((item) => BookModel.fromJson(Map<String, dynamic>.from(item as Map)))
+        .map(
+          (item) => BookModel.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
         .toList();
   }
 
@@ -286,11 +461,7 @@ class BookRepository {
     final result = await _client.query(
       QueryOptions(
         document: gql(_recommendationBooksQuery),
-        variables: {
-          'type': type.apiValue,
-          'page': page,
-          'per_page': perPage,
-        },
+        variables: {'type': type.apiValue, 'page': page, 'per_page': perPage},
         fetchPolicy: FetchPolicy.networkOnly,
       ),
     );
@@ -362,7 +533,8 @@ class BookRepository {
 
     return <String, dynamic>{
       if (cleanQuery != null && cleanQuery.isNotEmpty) 'query': cleanQuery,
-      if (cleanSubject != null && cleanSubject.isNotEmpty) 'subject': cleanSubject,
+      if (cleanSubject != null && cleanSubject.isNotEmpty)
+        'subject': cleanSubject,
       if (cleanSubjectId != null && cleanSubjectId.isNotEmpty)
         'subject_id': cleanSubjectId,
       if (cleanLanguage != null && cleanLanguage.isNotEmpty)
@@ -378,7 +550,9 @@ class BookRepository {
 
     final payload = result.data?[rootField];
     if (payload is! Map) {
-      throw const BookRepositoryException('Respons pencarian dari server kosong.');
+      throw const BookRepositoryException(
+        'Respons pencarian dari server kosong.',
+      );
     }
 
     final rawBooks = payload['data'] as List<dynamic>? ?? const [];
@@ -386,10 +560,15 @@ class BookRepository {
 
     return SearchBooksResult(
       books: rawBooks
-          .map((item) => BookModel.fromJson(Map<String, dynamic>.from(item as Map)))
+          .map(
+            (item) =>
+                BookModel.fromJson(Map<String, dynamic>.from(item as Map)),
+          )
           .toList(),
       paginatorInfo: rawPaginator is Map
-          ? SearchPaginatorInfo.fromJson(Map<String, dynamic>.from(rawPaginator))
+          ? SearchPaginatorInfo.fromJson(
+              Map<String, dynamic>.from(rawPaginator),
+            )
           : const SearchPaginatorInfo(),
     );
   }

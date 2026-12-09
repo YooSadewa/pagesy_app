@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../books/presentation/pages/favorite_books_screen.dart';
 import '../../auth/data/auth_service.dart';
-
+import '../../profile/data/profile_repository.dart';
+import '../data/account_repository.dart';
+import '../data/account_model.dart';
 import 'account_settings_screen.dart';
+import 'reading_goals_screen.dart';
+import '../data/reading_goal_repository.dart';
 
 int _asInt(dynamic v, [int fallback = 0]) =>
     v is num ? v.toInt() : (int.tryParse('$v') ?? fallback);
@@ -21,12 +26,24 @@ class ProfilePinnedBook {
   const ProfilePinnedBook(this.title, this.author, this.coverUrl);
 
   factory ProfilePinnedBook.fromJson(Map<String, dynamic> json) {
-    final book = json['book'] as Map<String, dynamic>? ?? {};
-    final authors = book['authors'] as List? ?? [];
+    final nestedBook = json['book'] as Map<String, dynamic>?;
+    final source = nestedBook ?? json;
+    final authors = source['authors'] as List?;
+
+    String? authorName = source['author'] as String?;
+    if ((authorName == null || authorName.isEmpty) &&
+        authors != null &&
+        authors.isNotEmpty) {
+      final firstAuthor = authors.first;
+      authorName = firstAuthor is Map
+          ? '${firstAuthor['author_name'] ?? firstAuthor['name'] ?? ''}'
+          : '$firstAuthor';
+    }
+
     return ProfilePinnedBook(
-      book['title'] ?? 'Tanpa Judul',
-      authors.isNotEmpty ? '${authors[0]['author_name']}' : 'Penulis',
-      book['coverUrl'] as String?,
+      '${source['title'] ?? 'Tanpa Judul'}',
+      (authorName == null || authorName.isEmpty) ? 'Penulis' : authorName,
+      (source['coverUrl'] ?? source['cover_url']) as String?,
     );
   }
 }
@@ -42,9 +59,7 @@ class ProfileDayActivity {
 
 class ProfileMonthTrend {
   final String month;
-
   final double? hours;
-
   final int? pages;
   const ProfileMonthTrend(this.month, this.hours, this.pages);
 
@@ -58,6 +73,7 @@ class ProfileMonthTrend {
 
 class ProfileData {
   final String name;
+  final String? avatarPath;
   final String joinedAt;
   final int currentStreak;
   final int longestStreak;
@@ -77,9 +93,17 @@ class ProfileData {
   final int booksThisMonth;
   final bool onTrack;
   final String estimatedCompletion;
+  final String? goalId;
+  final String goalTitle;
+  final String goalMetricType;
+  final String goalPeriodType;
+  final int goalCurrentValue;
+  final int goalTargetValue;
+  final int goalThisMonthValue;
 
   const ProfileData({
     required this.name,
+    this.avatarPath,
     required this.joinedAt,
     required this.currentStreak,
     required this.longestStreak,
@@ -99,18 +123,35 @@ class ProfileData {
     required this.booksThisMonth,
     required this.onTrack,
     required this.estimatedCompletion,
+    required this.goalId,
+    required this.goalTitle,
+    required this.goalMetricType,
+    required this.goalPeriodType,
+    required this.goalCurrentValue,
+    required this.goalTargetValue,
+    required this.goalThisMonthValue,
   });
 
   factory ProfileData.fromJson(Map<String, dynamic> json) {
-    final user = json['user'] as Map<String, dynamic>? ?? {};
+    final user =
+        (json['myAccount'] as Map<String, dynamic>?) ??
+        (json['user'] as Map<String, dynamic>?) ??
+        const {};
     final streak = json['streak'] as Map<String, dynamic>? ?? {};
     final summary = json['yearSummary'] as Map<String, dynamic>? ?? {};
     final goal = json['yearlyGoal'] as Map<String, dynamic>? ?? {};
     final fav = json['favoriteSummary'] as Map<String, dynamic>? ?? {};
 
+    final rawAvatar =
+        (user['avatarPath'] ?? user['avatar_path'] ?? json['avatarPath'])
+            ?.toString();
+
     return ProfileData(
-      name: user['name'] ?? 'Pengguna',
-      joinedAt: '${user['joinedAt'] ?? ''}',
+      name: '${user['name'] ?? json['name'] ?? 'Pengguna'}',
+      avatarPath: (rawAvatar == null || rawAvatar.trim().isEmpty)
+          ? null
+          : rawAvatar.trim(),
+      joinedAt: '${user['joinedAt'] ?? streak['lastReadDate'] ?? ''}',
       currentStreak: _asInt(streak['currentStreak']),
       longestStreak: _asInt(streak['longestStreak']),
       revivalQuotaRemaining: _asInt(streak['revivalQuotaRemaining']),
@@ -135,52 +176,25 @@ class ProfileData {
       booksThisMonth: _asInt(goal['booksThisMonth']),
       onTrack: goal['onTrack'] == true,
       estimatedCompletion: '${goal['estimatedCompletion'] ?? '-'}',
+      goalId: goal['goalId']?.toString(),
+      goalTitle:
+          '${goal['title'] ?? 'Target Baca ${summary['year'] ?? DateTime.now().year}'}',
+      goalMetricType: '${goal['metricType'] ?? 'BOOKS'}',
+      goalPeriodType: '${goal['periodType'] ?? 'YEARLY'}',
+      goalCurrentValue: _asInt(
+        goal['currentValue'],
+        _asInt(goal['finishedBooks']),
+      ),
+      goalTargetValue: _asInt(
+        goal['targetValue'],
+        _asInt(goal['targetBooks'], 1),
+      ),
+      goalThisMonthValue: _asInt(
+        goal['thisMonthValue'],
+        _asInt(goal['booksThisMonth']),
+      ),
     );
   }
-
-  /// Data contoh sementara (sesuai wireframe), sampai query backend tersedia.
-  factory ProfileData.mock() => const ProfileData(
-    name: 'Bima Sakti',
-    joinedAt: '2023-11-05',
-    currentStreak: 14,
-    longestStreak: 48,
-    revivalQuotaRemaining: 3,
-    pinnedBooks: [
-      ProfilePinnedBook('Bumi Manusia', 'P. A. Toer', null),
-      ProfilePinnedBook('Filosofi Teras', 'H. Manampiring', null),
-      ProfilePinnedBook('Laut Bercerita', 'Leila S. Chudori', null),
-    ],
-    dailyTargetMinutes: 25,
-    weeklyActivity: [
-      ProfileDayActivity('Sen', 35),
-      ProfileDayActivity('Sel', 50),
-      ProfileDayActivity('Rab', 20),
-      ProfileDayActivity('Kam', 45),
-      ProfileDayActivity('Jum', 60),
-      ProfileDayActivity('Sab', 70),
-      ProfileDayActivity('Min', 30),
-    ],
-    year: 2026,
-    totalMinutes: 8535,
-    totalPages: 3420,
-    growthPercent: 18,
-    monthlyTrend: [
-      ProfileMonthTrend('Jan', 0, 0),
-      ProfileMonthTrend('Feb', 14, 340),
-      ProfileMonthTrend('Mar', 38, 900),
-      ProfileMonthTrend('Apr', 66, 1600),
-      ProfileMonthTrend('Mei', 100, 2400),
-      ProfileMonthTrend('Jun', 142, 3420),
-      ProfileMonthTrend('Jul', null, null),
-    ],
-    favoriteCount: 24,
-    lastFavoriteTitle: 'Bumi Manusia',
-    targetBooks: 20,
-    finishedBooks: 12,
-    booksThisMonth: 2,
-    onTrack: true,
-    estimatedCompletion: 'Desember 2026',
-  );
 }
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -201,6 +215,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   static const Color _track = Color(0xFFE8E2DC);
   static const Color _placeholder = Color(0xFFE8E3DD);
 
+  // Target baca tahunan di-hold sementara sesuai tahap pengembangan
+  static const bool _showYearlyGoalSection = true;
+
   bool _showDuration = true;
   final ScrollController _booksController = ScrollController();
 
@@ -210,65 +227,129 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.dispose();
   }
 
-  void _openFavorites() {
+  Future<void> _openFavorites() async {
     if (widget.onSeeAllFavorites != null) {
       widget.onSeeAllFavorites!();
       return;
     }
-    Navigator.of(context)
+    await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const FavoriteBooksScreen()));
+    if (mounted) {
+      ref.invalidate(profileOverviewProvider(null));
+    }
+  }
+
+  Future<void> _openAccountSettings(String currentName) async {
+    final updated = await Navigator.of(context).push<AccountModel?>(
+      MaterialPageRoute<AccountModel?>(
+        builder: (_) => AccountSettingScreen(initialName: currentName),
+      ),
+    );
+
+    if (!mounted || updated == null) return;
+
+    ref.invalidate(profileOverviewProvider(null));
+    ref.invalidate(myAccountProvider);
   }
 
   @override
   Widget build(BuildContext context) {
-    return _buildScaffold(ProfileData.mock());
+    final profileAsync = ref.watch(profileOverviewProvider(null));
+
+    return profileAsync.when(
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+        bottomNavigationBar: AppBottomNavBar(currentTab: MainTab.profile),
+      ),
+      error: (err, _) => Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Gagal memuat profil: $err',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: () =>
+                        ref.invalidate(profileOverviewProvider(null)),
+                    child: const Text('Coba Lagi'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.profile),
+      ),
+      data: (data) => _buildScaffold(data),
+    );
   }
 
   Widget _buildScaffold(ProfileData d) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Header
-              _buildHeader(d.name, d.currentStreak),
-              const SizedBox(height: 16),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(profileOverviewProvider(null));
+            await ref.read(profileOverviewProvider(null).future);
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 12.0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Header
+                _buildHeader(d.name, d.currentStreak, avatarPath: d.avatarPath),
+                const SizedBox(height: 16),
 
-              // 2. Kartu profil
-              _buildProfileCard(d),
-              const SizedBox(height: 16),
+                // 2. Kartu profil
+                _buildProfileCard(d),
+                const SizedBox(height: 16),
 
-              // 3. Streak, rekor, revival
-              _buildStatsRow(d),
-              const SizedBox(height: 16),
+                // 3. Streak, rekor, revival
+                _buildStatsRow(d),
+                const SizedBox(height: 16),
 
-              // 4. Buku favorit tersemat
-              _buildPinnedBooks(d.pinnedBooks),
-              const SizedBox(height: 16),
+                // 4. Buku favorit tersemat
+                _buildPinnedBooks(d.pinnedBooks),
+                const SizedBox(height: 16),
 
-              // 4b. Semua favorit
-              _buildAllFavoritesCard(d),
-              const SizedBox(height: 20),
+                // 4b. Semua favorit
+                _buildAllFavoritesCard(d),
+                const SizedBox(height: 20),
 
-              // 5. Statistik 7 hari
-              _buildWeeklyStats(d),
-              const SizedBox(height: 20),
+                // 5. Statistik 7 hari
+                _buildWeeklyStats(d),
+                const SizedBox(height: 20),
 
-              // 6. Tren waktu & halaman
-              _buildTrendSection(d),
-              const SizedBox(height: 20),
+                // 6. Tren waktu & halaman
+                _buildTrendSection(d),
+                const SizedBox(height: 20),
 
-              // 7. Target baca tahunan
-              _buildTargetSection(d),
-              const SizedBox(height: 20),
+                // 7. Target baca tahunan (di-hold sementara)
+                if (_showYearlyGoalSection) ...[
+                  _buildTargetSection(d),
+                  const SizedBox(height: 20),
+                ],
 
-              // 8. Keluar dari akun
-              _buildLogoutButton(),
-              const SizedBox(height: 8),
-            ],
+                // 8. Keluar dari akun
+                _buildLogoutButton(),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         ),
       ),
@@ -292,6 +373,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   ];
 
   String _formatJoined(String raw) {
+    if (raw.isEmpty) return '-';
     final dt = DateTime.tryParse(raw);
     if (dt == null) return raw;
     return '${_monthNames[dt.month - 1]} ${dt.year}';
@@ -371,25 +453,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
         ),
-        if (trailing != null) trailing,
+        ?trailing,
       ],
     );
   }
 
-  Widget _buildHeader(String userName, int streakCount) {
+  String? _buildAvatarUrl(String? avatarPath) {
+    if (avatarPath == null || avatarPath.trim().isEmpty) return null;
+    final trimmed = avatarPath.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+
+    final fileName = trimmed.split('/').last.trim();
+    if (fileName.isEmpty) return null;
+
+    return 'http://127.0.0.1:8000/media/avatars/$fileName';
+  }
+
+  String _initialFor(String name) =>
+      name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'P';
+
+  Widget _buildHeader(String userName, int streakCount, {String? avatarPath}) {
+    final firstName = userName.trim().isEmpty
+        ? 'Pengguna'
+        : userName.trim().split(RegExp(r'\s+')).first;
+    final avatarUrl = _buildAvatarUrl(avatarPath);
+    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
+
     return Row(
       children: [
         CircleAvatar(
           radius: 20,
           backgroundColor: const Color(0xFFEAD8CD),
-          child: Text(
-            userName.isNotEmpty ? userName[0].toUpperCase() : 'B',
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
+          backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+          child: !hasAvatar
+              ? Text(
+                  _initialFor(userName),
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                )
+              : null,
         ),
         const SizedBox(width: 12),
         Column(
@@ -404,7 +511,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
             Text(
-              'Halo, ${userName.split(' ').first}',
+              'Halo, $firstName',
               style: const TextStyle(
                 fontSize: 12,
                 color: AppColors.textSecondary,
@@ -458,6 +565,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Widget _buildProfileCard(ProfileData d) {
+    final avatarUrl = _buildAvatarUrl(d.avatarPath);
+    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -477,14 +587,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.border, width: 3),
                   ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    d.name.isNotEmpty ? d.name[0].toUpperCase() : 'B',
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
+                  child: ClipOval(
+                    child: hasAvatar
+                        ? Image.network(
+                            avatarUrl,
+                            width: 78,
+                            height: 78,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Center(
+                              child: Text(
+                                _initialFor(d.name),
+                                style: const TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: Text(
+                              _initialFor(d.name),
+                              style: const TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
                 Positioned(
@@ -533,14 +663,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       message: 'Edit Profil',
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  AccountSettingScreen(initialName: d.name),
-                            ),
-                          );
-                        },
+                        onTap: () => _openAccountSettings(d.name),
                         child: Container(
                           width: 32,
                           height: 32,
@@ -569,7 +692,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Bergabung sejak ${_formatJoined(d.joinedAt)}',
+                        d.joinedAt.isEmpty
+                            ? 'Aktif membaca di Pagesy'
+                            : 'Baca terakhir ${_formatJoined(d.joinedAt)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -683,7 +808,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             Icons.push_pin,
             'Buku Favorit Tersemat (${books.length}/3)',
             trailing: GestureDetector(
-              onTap: () {},
+              onTap: _openFavorites,
               child: const Text(
                 'Kelola',
                 style: TextStyle(
@@ -719,7 +844,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.only(bottom: 16),
                   itemCount: books.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (_, i) => _buildPinnedBookItem(books[i]),
                 ),
               ),
@@ -747,7 +872,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       : Image.network(
                           book.coverUrl!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
                 ),
               ),
@@ -1043,15 +1168,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  // --- Tren waktu & halaman
-
   Widget _buildTrendSection(ProfileData d) {
     final trend = d.monthlyTrend;
     final headline = _showDuration
         ? '${d.totalMinutes ~/ 60} Jam'
         : '${_fmtInt(d.totalPages)} Hal';
 
-    // Nilai grafik
     final List<double?> values = trend
         .map<double?>((m) => _showDuration ? m.hours : m.pages?.toDouble())
         .toList();
@@ -1146,7 +1268,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // Toggle selebar kartu, label satu baris
                 _buildToggle(),
                 const SizedBox(height: 14),
                 SizedBox(
@@ -1295,8 +1416,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  /// Kartu mini: ikon di atas, label dua baris yang disengaja (rata tengah),
-  /// nilai satu baris (mengecil otomatis bila tidak muat).
   Widget _buildMiniStat(IconData icon, String label, String value) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
@@ -1333,8 +1452,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
-
-  // --- Semua Favorit ---------------------------------------------------------
 
   Widget _buildAllFavoritesCard(ProfileData d) {
     final subtitle = d.lastFavoriteTitle == null || d.lastFavoriteTitle!.isEmpty
@@ -1410,7 +1527,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  /// Tiga sampul bertumpuk sebagai ikon kartu "Semua Favorit".
   Widget _buildStackedCovers() {
     Widget cover(Color color, double angle, double left, {bool front = false}) {
       return Positioned(
@@ -1456,13 +1572,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  // --- Target baca -------------------------------------------------------------
+  Future<void> _openReadingGoals() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ReadingGoalsScreen()));
+    if (!mounted) return;
+    ref.invalidate(readingGoalsProvider);
+    ref.invalidate(profileOverviewProvider(null));
+  }
 
   Widget _buildTargetSection(ProfileData d) {
-    final target = d.targetBooks <= 0 ? 1 : d.targetBooks;
-    final progress = (d.finishedBooks / target).clamp(0.0, 1.0);
+    final hasGoal = d.goalId != null && d.goalId!.isNotEmpty;
+    final metric = d.goalMetricType.toUpperCase();
+    final unitLabel = switch (metric) {
+      'PAGES' => 'Halaman',
+      'MINUTES' => 'Menit',
+      _ => 'Buku',
+    };
+    final unitLower = unitLabel.toLowerCase();
+
+    final target = d.goalTargetValue <= 0 ? 1 : d.goalTargetValue;
+    final current = d.goalCurrentValue;
+    final progress = (current / target).clamp(0.0, 1.0);
     final percent = (progress * 100).round();
-    final remaining = (d.targetBooks - d.finishedBooks).clamp(0, 9999);
+    final remaining = (target - current).clamp(0, 9999999);
 
     return Container(
       width: double.infinity,
@@ -1473,74 +1606,103 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           _buildSectionHeader(
             Icons.flag_rounded,
-            'Target Baca ${d.year}',
-            trailing: _buildPill(
-              '$percent%',
-              bg: AppColors.tagOrangeBg,
-              fg: AppColors.primary,
+            hasGoal ? d.goalTitle : 'Target Baca ${d.year}',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hasGoal) ...[
+                  _buildPill(
+                    '$percent%',
+                    bg: AppColors.tagOrangeBg,
+                    fg: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                GestureDetector(
+                  onTap: _openReadingGoals,
+                  child: Text(
+                    hasGoal ? 'Kelola' : 'Atur Target',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            '${d.finishedBooks} dari ${d.targetBooks} Buku Selesai',
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 10,
-              backgroundColor: _track,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.primary,
+          if (!hasGoal)
+            const Text(
+              'Belum ada target baca aktif. Ketuk "Atur Target" untuk menetapkan target buku, halaman, atau menit membaca.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            )
+          else ...[
+            Text(
+              '${_fmtInt(current)} dari ${_fmtInt(target)} $unitLabel Tercapai',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  d.onTrack
-                      ? 'Tepat waktu untuk mencapai target'
-                      : 'Perlu mengejar target',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 10,
+                backgroundColor: _track,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    d.onTrack
+                        ? 'Tepat waktu untuk mencapai target'
+                        : 'Perlu mengejar target',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '+${d.booksThisMonth} buku bulan ini',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+                const SizedBox(width: 8),
+                Text(
+                  '+${_fmtInt(d.goalThisMonthValue)} $unitLower bulan ini',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildTargetInfo('Sisa Target', '$remaining Buku Lagi'),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildTargetInfo(
-                  'Prakiraan Capaian',
-                  d.estimatedCompletion,
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildTargetInfo(
+                    'Sisa Target',
+                    '${_fmtInt(remaining)} $unitLabel Lagi',
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildTargetInfo(
+                    'Prakiraan Capaian',
+                    d.estimatedCompletion,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1579,8 +1741,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
-
-  // --- Keluar dari akun ----------------------------------------------------------
 
   Widget _buildLogoutButton() {
     return SizedBox(
@@ -1699,7 +1859,7 @@ class _TrendPainter extends CustomPainter {
 
     final slots = values.length;
     final dx = size.width / slots;
-    const topPad = 40.0; // ruang untuk tooltip
+    const topPad = 40.0;
     const bottomPad = 10.0;
     final usableH = size.height - topPad - bottomPad;
 
@@ -1708,7 +1868,6 @@ class _TrendPainter extends CustomPainter {
     final maxV = nonNull.reduce((a, b) => a > b ? a : b);
     final safeMax = maxV <= 0 ? 1.0 : maxV;
 
-    // Garis bantu putus-putus
     final grid = Paint()
       ..color = gridColor
       ..strokeWidth = 1;
@@ -1719,7 +1878,6 @@ class _TrendPainter extends CustomPainter {
       }
     }
 
-    // Titik
     final pts = <Offset>[];
     for (var i = 0; i < slots; i++) {
       final v = values[i];
@@ -1733,7 +1891,6 @@ class _TrendPainter extends CustomPainter {
     }
     if (pts.isEmpty) return;
 
-    // Garis halus
     final line = Path()..moveTo(pts.first.dx, pts.first.dy);
     for (var i = 1; i < pts.length; i++) {
       final a = pts[i - 1], b = pts[i];
@@ -1741,7 +1898,6 @@ class _TrendPainter extends CustomPainter {
       line.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
     }
 
-    // Area gradasi sampai tepi kanan
     final fill = Path.from(line)
       ..lineTo(size.width, pts.last.dy)
       ..lineTo(size.width, size.height)
@@ -1778,7 +1934,6 @@ class _TrendPainter extends CustomPainter {
       );
     }
 
-    // Tooltip di titik terakhir
     final tp = TextPainter(
       text: TextSpan(
         text: tooltip,

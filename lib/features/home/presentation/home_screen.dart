@@ -66,18 +66,13 @@ class HomeScreen extends ConsumerWidget {
     final int currentStreak = streak?['currentStreak'] ?? 0;
     final int revivalQuota = streak?['revivalQuotaRemaining'] ?? 0;
 
-    final activeReadingBook = readingBooks.isNotEmpty
-        ? readingBooks[0]
-        : null;
+    final activeReadingBook = readingBooks.isNotEmpty ? readingBooks[0] : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16.0,
-            vertical: 12.0,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -135,7 +130,11 @@ class HomeScreen extends ConsumerWidget {
   }
 
   // Sama persis dengan SearchScreen._openBookDetail
-  void _openBookDetail(BuildContext context, BookModel book, {int? currentPage}) {
+  void _openBookDetail(
+    BuildContext context,
+    BookModel book, {
+    int? currentPage,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -379,8 +378,9 @@ class HomeScreen extends ConsumerWidget {
         ? subjects![0]['name']?.toString()
         : null;
 
-    final String lastSessionText =
-        _formatLastSession(activeBook['lastSessionAt']?.toString());
+    final String lastSessionText = _formatLastSession(
+      activeBook['lastSessionAt']?.toString(),
+    );
 
     final double progress = (pageCount != null && pageCount > 0)
         ? (currentPage / pageCount).clamp(0.0, 1.0)
@@ -428,10 +428,10 @@ class HomeScreen extends ConsumerWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: bookInfo.isNotEmpty
               ? () => _openBookDetailFromMap(
-                    context,
-                    Map<String, dynamic>.from(bookInfo),
-                    rawUserBook: activeBook,
-                  )
+                  context,
+                  Map<String, dynamic>.from(bookInfo),
+                  rawUserBook: activeBook,
+                )
               : null,
           child: Container(
             padding: const EdgeInsets.all(16),
@@ -440,153 +440,156 @@ class HomeScreen extends ConsumerWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.border),
             ),
-          child: Column(
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: SizedBox(
-                      width: 90,
-                      height: 125,
-                      child: coverUrl == null
-                          ? Container(color: const Color(0xFFE5E0DA))
-                          : Image.network(
-                              coverUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  Container(color: const Color(0xFFE5E0DA)),
-                            ),
+            child: Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 90,
+                        height: 125,
+                        child: coverUrl == null
+                            ? Container(color: const Color(0xFFE5E0DA))
+                            : Image.network(
+                                coverUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    Container(color: const Color(0xFFE5E0DA)),
+                              ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (category != null) ...[
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (category != null) ...[
+                            Text(
+                              category.toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                                letterSpacing: 0.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                          ],
                           Text(
-                            category.toUpperCase(),
+                            title,
                             style: const TextStyle(
-                              fontSize: 10,
+                              fontSize: 17,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                              letterSpacing: 0.5,
+                              color: AppColors.textPrimary,
+                              fontFamily: 'Serif',
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            authorName,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
-                        ],
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                            fontFamily: 'Serif',
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          authorName,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Halaman $currentPage dari ${pageCount ?? '-'}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            Text(
-                              '$percent%',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 6,
-                            backgroundColor: const Color(0xFFE8E2DC),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              AppColors.primary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.schedule,
-                              size: 13,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                lastSessionText,
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Halaman $currentPage dari ${pageCount ?? '-'}',
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textSecondary,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '$percent%',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 6,
+                              backgroundColor: const Color(0xFFE8E2DC),
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                AppColors.primary,
                               ),
                             ),
-                          ],
-                        ),
-                      ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.schedule,
+                                size: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  lastSessionText,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
-                  onPressed: () => _startReading(
-                    context,
-                    Map<String, dynamic>.from(bookInfo),
-                    currentPage,
-                  ),
-                  icon: const Icon(Icons.timer, size: 20),
-                  label: const Text(
-                    'Mulai Baca',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(25),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _startReading(
+                      context,
+                      Map<String, dynamic>.from(bookInfo),
+                      currentPage,
+                    ),
+                    icon: const Icon(Icons.timer, size: 20),
+                    label: const Text(
+                      'Mulai Baca',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(25),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ],
     );
@@ -669,7 +672,9 @@ class HomeScreen extends ConsumerWidget {
           children: [
             for (int i = 0; i < displayBooks.length; i++) ...[
               if (i > 0) const SizedBox(width: 12),
-              Expanded(child: _buildRecommendationItem(context, displayBooks[i])),
+              Expanded(
+                child: _buildRecommendationItem(context, displayBooks[i]),
+              ),
             ],
           ],
         ),
@@ -727,7 +732,7 @@ class HomeScreen extends ConsumerWidget {
                   : Image.network(
                       coverUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
+                      errorBuilder: (_, _, _) =>
                           Container(color: const Color(0xFFE8E3DD)),
                     ),
             ),

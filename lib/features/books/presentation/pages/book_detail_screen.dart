@@ -72,6 +72,7 @@ class BookDetailScreen extends ConsumerStatefulWidget {
 class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
   BookModel? _book;
   bool _isBookmarked = false;
+  bool _isTogglingBookmark = false;
   bool _isLoadingDetail = false;
   String? _errorMessage;
 
@@ -79,9 +80,10 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
   void initState() {
     super.initState();
     _book = widget.book;
-    _isBookmarked = widget.book?.userBook?.isFavorite ?? false;
+    _isBookmarked = _resolveFavoriteFromBook(widget.book, fallback: false);
 
-    final hasTarget = (_effectiveBookId != null && _effectiveBookId! > 0) ||
+    final hasTarget =
+        (_effectiveBookId != null && _effectiveBookId! > 0) ||
         (_effectiveWorkKey != null && _effectiveWorkKey!.isNotEmpty);
 
     if (hasTarget) {
@@ -114,7 +116,9 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
     });
 
     try {
-      final fetched = await ref.read(bookRepositoryProvider).getBookDetail(
+      final fetched = await ref
+          .read(bookRepositoryProvider)
+          .getBookDetail(
             id: (id != null && id > 0) ? id : null,
             workKey: workKey,
             refresh: refresh,
@@ -125,9 +129,13 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
       }
 
       if (fetched != null) {
+        final resolvedFavorite = _resolveFavoriteFromBook(
+          fetched,
+          fallback: _isBookmarked,
+        );
         setState(() {
           _book = fetched;
-          _isBookmarked = fetched.userBook?.isFavorite ?? _isBookmarked;
+          _isBookmarked = resolvedFavorite;
           _isLoadingDetail = false;
         });
         widget.onBookUpdated?.call(fetched);
@@ -160,6 +168,100 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
         }
       });
     }
+  }
+
+  Future<void> _toggleBookmark() async {
+    if (_isTogglingBookmark) return;
+
+    final bookId = _effectiveBookId;
+    if (bookId == null || bookId <= 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Tunggu detail buku selesai dimuat sebelum memfavoritkan.',
+            ),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
+
+    final previousValue = _isBookmarked;
+    final nextValue = !previousValue;
+
+    setState(() {
+      _isBookmarked = nextValue;
+      _isTogglingBookmark = true;
+    });
+
+    try {
+      final savedFavorite = await ref
+          .read(bookRepositoryProvider)
+          .setBookFavorite(bookId: bookId, isFavorite: nextValue);
+
+      if (!mounted) return;
+
+      setState(() {
+        _isBookmarked = savedFavorite;
+        _isTogglingBookmark = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedFavorite
+                ? 'Buku disimpan ke favorit'
+                : 'Buku dihapus dari favorit',
+          ),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+
+      await _fetchBookDetail();
+      if (!mounted) return;
+
+      // Jika hasil fetch detail masih mengembalikan userBook.isFavorite == false
+      // padahal mutasi baru saja menyimpan savedFavorite == true, pertahankan savedFavorite
+      final fetchedFav = _book?.userBook?.isFavorite;
+      setState(() {
+        _isBookmarked = (savedFavorite && fetchedFav == false)
+            ? true
+            : (fetchedFav ?? savedFavorite);
+      });
+    } on BookRepositoryException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isBookmarked = previousValue;
+        _isTogglingBookmark = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isBookmarked = previousValue;
+        _isTogglingBookmark = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memperbarui status favorit.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  bool _resolveFavoriteFromBook(BookModel? book, {bool? fallback}) {
+    if (book?.userBook?.isFavorite != null) {
+      return book!.userBook!.isFavorite;
+    }
+    return fallback ?? _isBookmarked;
   }
 
   String get _resolvedTitle => _book?.title ?? widget.title ?? 'Detail Buku';
@@ -333,10 +435,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
               ],
               const SizedBox(height: 12),
 
-              BookCover3D(
-                coverUrl: _resolvedCoverUrl,
-                title: title,
-              ),
+              BookCover3D(coverUrl: _resolvedCoverUrl, title: title),
               const SizedBox(height: 24),
 
               BookHeaderInfo(
@@ -455,21 +554,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
             color: _isBookmarked ? AppColors.primary : AppColors.textPrimary,
             size: 22,
           ),
-          onPressed: () {
-            setState(() {
-              _isBookmarked = !_isBookmarked;
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  _isBookmarked
-                      ? 'Buku disimpan ke bookmark'
-                      : 'Bookmark dihapus',
-                ),
-                duration: const Duration(seconds: 1),
-              ),
-            );
-          },
+          onPressed: _isTogglingBookmark ? null : _toggleBookmark,
         ),
         const SizedBox(width: 8),
       ],
@@ -487,9 +572,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
 
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const SessionScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const SessionScreen()),
     );
   }
 }

@@ -21,12 +21,13 @@ class ActiveReadingSession {
     this.elapsedSeconds = 0,
     this.isPaused = false,
     DateTime? startedAt,
-  })  : currentPage = currentPage ?? startPage,
-        startedAt = startedAt ?? DateTime.now();
+  }) : currentPage = currentPage ?? startPage,
+       startedAt = startedAt ?? DateTime.now();
 }
 
 class ReadingSessionManager extends ChangeNotifier {
-  static final ReadingSessionManager instance = ReadingSessionManager._internal();
+  static final ReadingSessionManager instance =
+      ReadingSessionManager._internal();
   ReadingSessionManager._internal();
 
   ActiveReadingSession? _session;
@@ -34,8 +35,8 @@ class ReadingSessionManager extends ChangeNotifier {
   // Streak & Statistik Membaca Terpusat (Single Source of Truth)
   int _currentStreak = 14;
   int _longestStreak = 48;
-  int _revivalQuotaRemaining = 3;
-  int _dailyTargetMinutes = 10;
+  final int _revivalQuotaRemaining = 3;
+  final int _dailyTargetMinutes = 10;
   int _todayMinutesRead = 0;
   bool _isStreakCompletedToday = false;
 
@@ -84,10 +85,7 @@ class ReadingSessionManager extends ChangeNotifier {
 
   /// Dipanggil ketika sesi membaca selesai dan disimpan.
   /// Menyelaraskan streak harian, menambah durasi membaca, dan memperpanjang streak.
-  void completeSession({
-    required int durationSeconds,
-    required int pagesRead,
-  }) {
+  void completeSession({required int durationSeconds, required int pagesRead}) {
     final minutes = (durationSeconds / 60).ceil().clamp(1, 9999);
     _todayMinutesRead += minutes;
 

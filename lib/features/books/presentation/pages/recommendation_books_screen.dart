@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
 import 'book_detail_screen.dart';
@@ -13,10 +14,7 @@ import 'book_detail_screen.dart';
 class RecommendationBooksScreen extends ConsumerStatefulWidget {
   final RecommendationType type;
 
-  const RecommendationBooksScreen({
-    super.key,
-    required this.type,
-  });
+  const RecommendationBooksScreen({super.key, required this.type});
 
   @override
   ConsumerState<RecommendationBooksScreen> createState() =>
@@ -29,6 +27,7 @@ class _RecommendationBooksScreenState
 
   final ScrollController _scrollController = ScrollController();
   final Set<int> _bookmarkedIds = <int>{};
+  final Set<int> _togglingBookmarkIds = <int>{};
 
   List<BookModel> _books = const [];
   SearchPaginatorInfo _paginatorInfo = const SearchPaginatorInfo();
@@ -83,12 +82,13 @@ class _RecommendationBooksScreenState
     });
 
     try {
-      final response =
-          await ref.read(bookRepositoryProvider).getRecommendationList(
-                type: widget.type,
-                page: nextPage,
-                perPage: _perPage,
-              );
+      final response = await ref
+          .read(bookRepositoryProvider)
+          .getRecommendationList(
+            type: widget.type,
+            page: nextPage,
+            perPage: _perPage,
+          );
 
       if (!mounted || requestId != _requestSequence) {
         return;
@@ -159,27 +159,85 @@ class _RecommendationBooksScreenState
     }
   }
 
-  void _toggleBookmark(BookModel book) {
+  Future<void> _toggleBookmark(BookModel book) async {
+    if (book.id <= 0 || _togglingBookmarkIds.contains(book.id)) {
+      return;
+    }
+
     final currentlySaved =
-        _bookmarkedIds.contains(book.id) || (book.userBook?.isFavorite ?? false);
+        _bookmarkedIds.contains(book.id) ||
+        (book.userBook?.isFavorite ?? false);
+    final nextSaved = !currentlySaved;
+    final serverBaseSaved = book.userBook?.isFavorite ?? false;
+
     setState(() {
-      if (_bookmarkedIds.contains(book.id)) {
-        _bookmarkedIds.remove(book.id);
-      } else {
+      _togglingBookmarkIds.add(book.id);
+      if (nextSaved != serverBaseSaved) {
         _bookmarkedIds.add(book.id);
+      } else {
+        _bookmarkedIds.remove(book.id);
       }
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          currentlySaved
-              ? 'Bookmark dihapus'
-              : 'Buku disimpan ke bookmark',
+    try {
+      final savedFavorite = await ref
+          .read(bookRepositoryProvider)
+          .setBookFavorite(bookId: book.id, isFavorite: nextSaved);
+
+      if (!mounted) return;
+
+      setState(() {
+        _togglingBookmarkIds.remove(book.id);
+        if (savedFavorite != serverBaseSaved) {
+          _bookmarkedIds.add(book.id);
+        } else {
+          _bookmarkedIds.remove(book.id);
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedFavorite
+                ? 'Buku disimpan ke favorit'
+                : 'Buku dihapus dari favorit',
+          ),
+          duration: const Duration(seconds: 1),
         ),
-        duration: const Duration(seconds: 1),
-      ),
-    );
+      );
+    } on BookRepositoryException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _togglingBookmarkIds.remove(book.id);
+        if (currentlySaved != serverBaseSaved) {
+          _bookmarkedIds.add(book.id);
+        } else {
+          _bookmarkedIds.remove(book.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _togglingBookmarkIds.remove(book.id);
+        if (currentlySaved != serverBaseSaved) {
+          _bookmarkedIds.add(book.id);
+        } else {
+          _bookmarkedIds.remove(book.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memperbarui status favorit.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   String? _formatEstimatedHours(int pageCount) {
@@ -293,10 +351,7 @@ class _RecommendationBooksScreenState
           child: Text(
             'Belum ada rekomendasi buku tersedia saat ini.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
         ),
       );
@@ -342,7 +397,8 @@ class _RecommendationBooksScreenState
     final coverUrl = book.resolvedCoverUrl;
     final estimatedHours = _formatEstimatedHours(book.pageCount);
     final isBookmarked =
-        _bookmarkedIds.contains(book.id) || (book.userBook?.isFavorite ?? false);
+        _bookmarkedIds.contains(book.id) ||
+        (book.userBook?.isFavorite ?? false);
 
     return Material(
       color: AppColors.cardBackground,
@@ -388,7 +444,9 @@ class _RecommendationBooksScreenState
                           ),
                           child: InkWell(
                             customBorder: const CircleBorder(),
-                            onTap: () => _toggleBookmark(book),
+                            onTap: _togglingBookmarkIds.contains(book.id)
+                                ? null
+                                : () => _toggleBookmark(book),
                             child: Padding(
                               padding: const EdgeInsets.all(6),
                               child: Icon(
@@ -454,11 +512,7 @@ class _RecommendationBooksScreenState
               Row(
                 children: [
                   if (book.bookRate != null) ...[
-                    const Icon(
-                      Icons.star,
-                      color: Color(0xFFD98A2B),
-                      size: 14,
-                    ),
+                    const Icon(Icons.star, color: Color(0xFFD98A2B), size: 14),
                     const SizedBox(width: 4),
                     Text(
                       book.bookRate!.toStringAsFixed(1),
