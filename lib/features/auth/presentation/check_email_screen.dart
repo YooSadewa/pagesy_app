@@ -1,15 +1,86 @@
+import 'dart:io' show Platform;
+
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:android_intent_plus/flag.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../data/auth_service.dart';
+import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
-class CheckEmailScreen extends StatelessWidget {
+class CheckEmailScreen extends ConsumerStatefulWidget {
   final String email;
 
   const CheckEmailScreen({
     super.key,
     this.email = 'nama@email.com',
   });
+
+  @override
+  ConsumerState<CheckEmailScreen> createState() => _CheckEmailScreenState();
+}
+
+class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
+  bool _resending = false;
+  String? _error;
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _openMailApp() async {
+    try {
+      // Android: buka aplikasi email di inbox (bukan layar compose)
+      if (!kIsWeb && Platform.isAndroid) {
+        const intent = AndroidIntent(
+          action: 'android.intent.action.MAIN',
+          category: 'android.intent.category.APP_EMAIL',
+          flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
+        );
+        await intent.launch();
+        return;
+      }
+
+      // Fallback selain Android
+      final uri = Uri(scheme: 'mailto');
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        _toast('Tidak ada aplikasi email terpasang di perangkat ini');
+      }
+    } catch (_) {
+      _toast('Gagal membuka aplikasi email');
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_resending) return;
+    setState(() {
+      _resending = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authServiceProvider).forgotPassword(widget.email);
+      _toast('Tautan baru telah dikirim ke email!');
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.fields['email'] ?? e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Terjadi kesalahan. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _resending = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +168,7 @@ class CheckEmailScreen extends StatelessWidget {
                             text: 'Tautan reset kata sandi sudah dikirim ke\n',
                           ),
                           TextSpan(
-                            text: email,
+                            text: widget.email,
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF332A24),
@@ -109,6 +180,11 @@ class CheckEmailScreen extends StatelessWidget {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 36),
+
+                    if (_error != null) ...[
+                      AuthErrorBanner(message: _error!),
+                      const SizedBox(height: 16),
+                    ],
 
                     // Primary Button: Buka Aplikasi Email
                     SizedBox(
@@ -124,16 +200,7 @@ class CheckEmailScreen extends StatelessWidget {
                           ),
                           shadowColor: const Color(0x33B3674C),
                         ),
-                        onPressed: () {
-                          // Static response
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Membuka aplikasi email...'),
-                              duration: Duration(seconds: 2),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
+                        onPressed: _openMailApp,
                         child: const Text(
                           'Buka Aplikasi Email',
                           style: TextStyle(
@@ -148,18 +215,10 @@ class CheckEmailScreen extends StatelessWidget {
 
                     // Secondary Link: Kirim ulang tautan
                     GestureDetector(
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Tautan baru telah dikirim ke email!'),
-                            duration: Duration(seconds: 2),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Kirim ulang tautan',
-                        style: TextStyle(
+                      onTap: _resend,
+                      child: Text(
+                        _resending ? 'Mengirim...' : 'Kirim ulang tautan',
+                        style: const TextStyle(
                           color: primaryTerracotta,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
@@ -172,12 +231,13 @@ class CheckEmailScreen extends StatelessWidget {
                     GestureDetector(
                       onTap: () {
                         Navigator.of(context).popUntil(
-                          (route) => route.isFirst || route.settings.name == '/login',
+                          (route) =>
+                              route.isFirst || route.settings.name == '/login',
                         );
                       },
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
+                        children: [
                           Icon(
                             Icons.arrow_back,
                             size: 16,
@@ -206,4 +266,3 @@ class CheckEmailScreen extends StatelessWidget {
     );
   }
 }
-

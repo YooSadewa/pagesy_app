@@ -4,7 +4,8 @@ import 'reading_session_models.dart';
 
 /// Ringkasan streak yang dibaca layar lain (mis. header pencarian buku); diperbarui dari respons server.
 class ReadingSessionManager extends ChangeNotifier {
-  static final ReadingSessionManager instance = ReadingSessionManager._internal();
+  static final ReadingSessionManager instance =
+      ReadingSessionManager._internal();
   ReadingSessionManager._internal();
 
   int _currentStreak = 0;

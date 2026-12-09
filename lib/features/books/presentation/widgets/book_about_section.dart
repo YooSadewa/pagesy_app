@@ -18,6 +18,11 @@ class _BookAboutSectionState extends State<BookAboutSection> {
 
   @override
   Widget build(BuildContext context) {
+    final trimmed = widget.description.trim();
+    final hasDescription =
+        trimmed.isNotEmpty && trimmed != 'Deskripsi buku belum tersedia.';
+    final canExpand = hasDescription && trimmed.length > 220;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -49,47 +54,51 @@ class _BookAboutSectionState extends State<BookAboutSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.description,
-                maxLines: _isExpanded ? null : 6,
-                overflow: _isExpanded
+                hasDescription ? trimmed : 'Deskripsi buku belum tersedia.',
+                maxLines: _isExpanded || !canExpand ? null : 6,
+                overflow: _isExpanded || !canExpand
                     ? TextOverflow.visible
                     : TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.55,
                   fontWeight: FontWeight.w400,
-                  color: Color(0xFF3E3A35),
+                  color: hasDescription
+                      ? const Color(0xFF3E3A35)
+                      : AppColors.textSecondary,
                 ),
               ),
-              const SizedBox(height: 10),
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isExpanded = !_isExpanded;
-                  });
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _isExpanded ? 'Tutup' : 'Baca Selengkapnya',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+              if (canExpand) ...[
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _isExpanded = !_isExpanded;
+                    });
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _isExpanded ? 'Tutup' : 'Baca Selengkapnya',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _isExpanded
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        size: 18,
                         color: AppColors.primary,
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      _isExpanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

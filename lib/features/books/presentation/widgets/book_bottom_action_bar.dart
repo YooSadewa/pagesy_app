@@ -44,14 +44,15 @@ class BookBottomActionBar extends StatelessWidget {
                     color: AppColors.textPrimary,
                   ),
                   children: [
-                    TextSpan(
-                      text: ' /$totalPage',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.textSecondary,
+                    if (totalPage > 0)
+                      TextSpan(
+                        text: ' /$totalPage',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

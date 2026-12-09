@@ -1,316 +1,159 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
 import 'package:pagesy_frontend/features/reading_session/data/reading_session_manager.dart';
+
+import '../../data/book_model.dart';
+import '../../data/book_repository.dart';
 import '../widgets/book_cover_image.dart';
 import 'book_detail_screen.dart';
 
-// Model data buku dinamis untuk halaman pencarian
-class SearchBookModel {
-  final String id;
-  final String title;
-  final String author;
-  final String category; // 'Fiksi', 'Sejarah', 'Filosofi', 'Sains'
-  final int totalPage;
-  int currentPage;
-  String status; // 'READING', 'NEW', 'COMPLETED'
-  final String coverUrl;
-  final double rating;
-  final String reviewCount;
-  final String summary;
-  final List<String> tags;
-  final int publishYear;
-  final String publisher;
-  bool isFavorite;
-
-  SearchBookModel({
-    required this.id,
-    required this.title,
-    required this.author,
-    required this.category,
-    required this.totalPage,
-    this.currentPage = 0,
-    required this.status,
-    required this.coverUrl,
-    required this.rating,
-    required this.reviewCount,
-    required this.summary,
-    required this.tags,
-    required this.publishYear,
-    required this.publisher,
-    this.isFavorite = false,
-  });
-}
-
-class SearchScreen extends StatefulWidget {
+class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
-  int _selectedCategoryIndex = 0;
-  String _selectedSort = 'Relevansi';
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  static const int _perPage = 10;
+
   final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
 
-  final List<String> _categories = [
-    'Semua',
-    'Fiksi',
-    'Sejarah',
-    'Filosofi',
-    'Sains',
-  ];
+  BookSearchSort _selectedSort = BookSearchSort.relevance;
 
-  final List<String> _popularKeywords = [
-    'Harari',
-    'Atomic Habits',
-    'Filosofi Teras',
-    'Stoikisme',
-    'Bumi Manusia',
-    'Psikologi',
-    'Sains',
-  ];
+  List<BookModel> _books = const [];
+  SearchPaginatorInfo _paginatorInfo = const SearchPaginatorInfo();
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  String? _errorMessage;
+  int _requestSequence = 0;
 
-  final List<String> _sortOptions = [
-    'Relevansi',
-    'Rating Tertinggi',
-    'Halaman Terbanyak',
-    'Terbaru',
-  ];
-
-  // Dataset buku dinamis
-  late List<SearchBookModel> _allBooks;
+  // Simpan status favorit lokal sementara (hingga mutasi toggle favorite tersedia)
+  final Set<int> _localFavoriteOverrides = {};
+  final Set<int> _togglingFavoriteIds = {};
+  final Map<int, String> _localStatusOverrides = {};
+  final Map<int, int> _localPageOverrides = {};
 
   @override
   void initState() {
     super.initState();
     ReadingSessionManager.instance.addListener(_onSessionStateChanged);
-    _initBooksData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _performSearch(resetPage: true);
+    });
   }
 
   void _onSessionStateChanged() {
-    if (mounted) setState(() {});
-  }
-
-  void _initBooksData() {
-    _allBooks = [
-      SearchBookModel(
-        id: '1',
-        title: 'Sapiens: Riwayat Singkat Umat Manusia',
-        author: 'Yuval Noah Harari',
-        category: 'Sejarah',
-        totalPage: 512,
-        currentPage: 120,
-        status: 'READING',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780062316097-M.jpg',
-        rating: 4.8,
-        reviewCount: '14.2k ulasan',
-        summary:
-            'Menelusuri sejarah evolusi umat manusia dari zaman batu hingga abad modern.',
-        tags: ['Sejarah', 'Antropologi', 'Sains'],
-        publishYear: 2014,
-        publisher: 'Kepustakaan Populer Gramedia',
-        isFavorite: true,
-      ),
-      SearchBookModel(
-        id: '2',
-        title: 'Homo Deus: Masa Depan Umat Manusia',
-        author: 'Yuval Noah Harari',
-        category: 'Sejarah',
-        totalPage: 448,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780062464316-M.jpg',
-        rating: 4.6,
-        reviewCount: '9.8k ulasan',
-        summary:
-            'Melihat masa depan peradaban manusia yang bergerak menuju keabadian dan kecerdasan buatan.',
-        tags: ['Filsafat Masa Depan', 'Teknologi'],
-        publishYear: 2016,
-        publisher: 'Pustaka Alvabet',
-        isFavorite: false,
-      ),
-      SearchBookModel(
-        id: '3',
-        title: '21 Lessons for the 21st Century',
-        author: 'Yuval Noah Harari',
-        category: 'Sains',
-        totalPage: 372,
-        currentPage: 372,
-        status: 'COMPLETED',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780525512172-M.jpg',
-        rating: 4.7,
-        reviewCount: '8.1k ulasan',
-        summary:
-            'Pelajaran berharga mengenai disrupsi teknologi, kebenaran informasi, dan ketahanan mental masa kini.',
-        tags: ['Sains Sosial', 'Teknologi'],
-        publishYear: 2018,
-        publisher: 'Gramedia Pustaka Utama',
-        isFavorite: false,
-      ),
-      SearchBookModel(
-        id: '4',
-        title: 'Atomic Habits',
-        author: 'James Clear',
-        category: 'Filosofi',
-        totalPage: 320,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780735211292-M.jpg',
-        rating: 4.9,
-        reviewCount: '32.5k ulasan',
-        summary:
-            'Perubahan kecil yang memberikan hasil luar biasa dalam membangun kebiasaan baik dan menghentikan kebiasaan buruk.',
-        tags: ['Pengembangan Diri', 'Psikologi'],
-        publishYear: 2018,
-        publisher: 'Gramedia Pustaka Utama',
-        isFavorite: true,
-      ),
-      SearchBookModel(
-        id: '5',
-        title: 'Filosofi Teras',
-        author: 'Henry Manampiring',
-        category: 'Filosofi',
-        totalPage: 346,
-        currentPage: 142,
-        status: 'READING',
-        coverUrl:
-            'https://images-na.ssl-images-amazon.com/images/S/compressed.photo.goodreads.com/books/1544837517i/43234971.jpg',
-        rating: 4.8,
-        reviewCount: '12.1k ulasan',
-        summary:
-            'Filsafat Yunani-Romawi Kuno Stoikisme untuk mental tangguh menghadapi naik turun kehidupan modern.',
-        tags: ['Stoisisme', 'Filsafat Praktis'],
-        publishYear: 2019,
-        publisher: 'Penerbit Buku Kompas',
-        isFavorite: true,
-      ),
-      SearchBookModel(
-        id: '6',
-        title: 'The Psychology of Money',
-        author: 'Morgan Housel',
-        category: 'Sains',
-        totalPage: 250,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780857197689-M.jpg',
-        rating: 4.8,
-        reviewCount: '19.4k ulasan',
-        summary:
-            'Pelajaran abadi mengenai kekayaan, keserakahan, dan kebahagiaan dari sudut pandang perilaku psikologis manusia.',
-        tags: ['Psikologi Finansial', 'Investasi'],
-        publishYear: 2020,
-        publisher: 'Penerbit Baca',
-        isFavorite: false,
-      ),
-      SearchBookModel(
-        id: '7',
-        title: 'Bumi Manusia',
-        author: 'Pramoedya Ananta Toer',
-        category: 'Fiksi',
-        totalPage: 535,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9789799731234-M.jpg',
-        rating: 4.9,
-        reviewCount: '25.3k ulasan',
-        summary:
-            'Kisah Minke di masa kolonial Hindia Belanda yang memperjuangkan martabat bangsa dan cintanya pada Annelies.',
-        tags: ['Sastra Klasik', 'Sejarah'],
-        publishYear: 1980,
-        publisher: 'Lentera Dipantara',
-        isFavorite: false,
-      ),
-      SearchBookModel(
-        id: '8',
-        title: 'Laut Bercerita',
-        author: 'Leila S. Chudori',
-        category: 'Fiksi',
-        totalPage: 379,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9786024246945-M.jpg',
-        rating: 4.8,
-        reviewCount: '18.7k ulasan',
-        summary:
-            'Kisah tentang kehilangan, aktivis mahasiswa yang dihilangkan secara paksa, dan keluarga yang terus menanti kepastian.',
-        tags: ['Fiksi Sejarah', 'Drama'],
-        publishYear: 2017,
-        publisher: 'Kepustakaan Populer Gramedia',
-        isFavorite: true,
-      ),
-      SearchBookModel(
-        id: '9',
-        title: 'Cosmos',
-        author: 'Carl Sagan',
-        category: 'Sains',
-        totalPage: 365,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780345331359-M.jpg',
-        rating: 4.9,
-        reviewCount: '15.6k ulasan',
-        summary:
-            'Eksplorasi memukau tentang alam semesta, sains, dan tempat umat manusia di tengah luasnya kosmos.',
-        tags: ['Astronomi', 'Sains Populer'],
-        publishYear: 1980,
-        publisher: 'Kepustakaan Populer Gramedia',
-        isFavorite: false,
-      ),
-      SearchBookModel(
-        id: '10',
-        title: 'Dunia Sophie',
-        author: 'Jostein Gaarder',
-        category: 'Filosofi',
-        totalPage: 798,
-        currentPage: 0,
-        status: 'NEW',
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9789794335444-M.jpg',
-        rating: 4.7,
-        reviewCount: '21.0k ulasan',
-        summary:
-            'Sebuah novel tentang sejarah filsafat yang dibungkus dalam petualangan misterius seorang gadis bernama Sophie.',
-        tags: ['Filsafat', 'Misteri'],
-        publishYear: 1991,
-        publisher: 'Mizan',
-        isFavorite: false,
-      ),
-    ];
-  }
-
-  // Filter dan sorting buku dinamis
-  List<SearchBookModel> get _filteredBooks {
-    final query = _searchController.text.trim().toLowerCase();
-    final selectedCategory = _categories[_selectedCategoryIndex];
-
-    var list = _allBooks.where((book) {
-      final matchesQuery = query.isEmpty ||
-          book.title.toLowerCase().contains(query) ||
-          book.author.toLowerCase().contains(query) ||
-          book.tags.any((tag) => tag.toLowerCase().contains(query));
-
-      final matchesCategory =
-          selectedCategory == 'Semua' || book.category == selectedCategory;
-
-      return matchesQuery && matchesCategory;
-    }).toList();
-
-    if (_selectedSort == 'Rating Tertinggi') {
-      list.sort((a, b) => b.rating.compareTo(a.rating));
-    } else if (_selectedSort == 'Halaman Terbanyak') {
-      list.sort((a, b) => b.totalPage.compareTo(a.totalPage));
-    } else if (_selectedSort == 'Terbaru') {
-      list.sort((a, b) => b.publishYear.compareTo(a.publishYear));
+    if (mounted) {
+      setState(() {});
     }
+  }
 
-    return list;
+  Future<void> _performSearch({bool resetPage = true}) async {
+    final requestId = ++_requestSequence;
+    final cleanQuery = _searchController.text.trim();
+    final nextPage = resetPage ? 1 : (_paginatorInfo.currentPage + 1);
+
+    setState(() {
+      if (resetPage) {
+        _isLoading = true;
+      } else {
+        _isLoadingMore = true;
+      }
+      _errorMessage = null;
+    });
+
+    try {
+      final repo = ref.read(bookRepositoryProvider);
+
+      final SearchBooksResult response;
+      if (cleanQuery.isNotEmpty) {
+        response = await repo.searchAndCacheBooks(
+          query: cleanQuery,
+          sort: _selectedSort,
+          page: nextPage,
+          perPage: _perPage,
+        );
+      } else if (_selectedSort == BookSearchSort.relevance && resetPage) {
+        final recommended = await repo.getRecommendedBooks(limit: _perPage);
+        response = SearchBooksResult(
+          books: recommended,
+          paginatorInfo: SearchPaginatorInfo(
+            total: recommended.length,
+            currentPage: 1,
+            lastPage: 1,
+            perPage: _perPage,
+            hasMorePages: false,
+          ),
+        );
+      } else {
+        response = await repo.searchBooks(
+          sort: _selectedSort,
+          page: nextPage,
+          perPage: _perPage,
+        );
+      }
+
+      if (!mounted || requestId != _requestSequence) {
+        return;
+      }
+
+      setState(() {
+        _books = resetPage ? response.books : [..._books, ...response.books];
+        _paginatorInfo = response.paginatorInfo;
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+    } on BookRepositoryException catch (e) {
+      if (!mounted || requestId != _requestSequence) {
+        return;
+      }
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+    } on TimeoutException {
+      if (!mounted || requestId != _requestSequence) {
+        return;
+      }
+      setState(() {
+        _errorMessage = 'Waktu pencarian habis. Silakan muat ulang.';
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || requestId != _requestSequence) {
+        return;
+      }
+      setState(() {
+        _errorMessage = 'Gagal memuat hasil pencarian. Silakan muat ulang.';
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+    }
+  }
+
+  void _onSearchQueryChanged(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) {
+        _performSearch(resetPage: true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     ReadingSessionManager.instance.removeListener(_onSessionStateChanged);
     _searchController.dispose();
     super.dispose();
@@ -319,78 +162,95 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final hasSearchQuery = _searchController.text.trim().isNotEmpty;
-    final isCategoryFiltered = _selectedCategoryIndex != 0;
-    final books = _filteredBooks;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Header Top Bar
-              _buildHeader(),
-              const SizedBox(height: 16),
+        child: RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => _performSearch(resetPage: true),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 12.0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Header Top Bar
+                _buildHeader(),
+                const SizedBox(height: 16),
 
-              // 2. Search Bar & Filter Button
-              _buildSearchBar(),
-              const SizedBox(height: 14),
+                // 2. Search Bar & Filter Button
+                _buildSearchBar(),
+                const SizedBox(height: 16),
 
-              // 3. Category Horizontal Chips
-              _buildCategoryChips(),
-              const SizedBox(height: 16),
+                // 3. Header Rekomendasi Pilihan / Hasil Pencarian
+                if (!hasSearchQuery &&
+                    _selectedSort == BookSearchSort.relevance) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Rekomendasi Pilihan',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        '${_paginatorInfo.total} Buku Pilihan',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ] else ...[
+                  _buildResultHeader(_paginatorInfo.total),
+                  const SizedBox(height: 14),
+                ],
 
-              // 4. Kondisi ketika pengguna BELUM mencari kata kunci & BELUM filter kategori
-              if (!hasSearchQuery && !isCategoryFiltered) ...[
-                // Pencarian Populer
-                _buildPopularSearchesSection(),
-                const SizedBox(height: 20),
+                if (_isLoading && _books.isNotEmpty) ...[
+                  const LinearProgressIndicator(
+                    minHeight: 2,
+                    color: AppColors.primary,
+                    backgroundColor: Color(0xFFE8E2DC),
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
-                // Jelajahi Kategori Cepat
-                _buildBrowseCategoriesGrid(),
-                const SizedBox(height: 20),
+                if (_errorMessage != null) _buildErrorBanner(),
 
-                // Header Rekomendasi
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Rekomendasi Pilihan',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                // 4. Daftar Buku Hasil Pencarian / Rekomendasi
+                if (_isLoading && _books.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
                       ),
                     ),
-                    Text(
-                      '${_allBooks.length} Buku Tersedia',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ] else ...[
-                // Info Hasil Pencarian / Kategori & Sort Dropdown
-                _buildResultHeader(books.length),
-                const SizedBox(height: 14),
-              ],
-
-              // 5. Daftar Buku Hasil Pencarian / Rekomendasi
-              if (books.isEmpty)
-                _buildEmptyState()
-              else
-                ...books.map((book) => Padding(
+                  )
+                else if (_books.isEmpty)
+                  _buildEmptyState(hasSearchQuery)
+                else ...[
+                  ..._books.map(
+                    (book) => Padding(
                       padding: const EdgeInsets.only(bottom: 14.0),
                       child: _buildBookCard(book),
-                    )),
+                    ),
+                  ),
+                  if (_paginatorInfo.hasMorePages) _buildLoadMoreButton(),
+                ],
 
-              const SizedBox(height: 20),
-            ],
+                const SizedBox(height: 20),
+              ],
+            ),
           ),
         ),
       ),
@@ -403,11 +263,11 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _buildHeader() {
     return Row(
       children: [
-        CircleAvatar(
+        const CircleAvatar(
           radius: 20,
-          backgroundColor: const Color(0xFFEAD8CD),
-          child: const Text(
-            'B',
+          backgroundColor: Color(0xFFEAD8CD),
+          child: Text(
+            'P',
             style: TextStyle(
               color: AppColors.primary,
               fontWeight: FontWeight.bold,
@@ -416,9 +276,9 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
+        const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text(
               'Pagesy',
               style: TextStyle(
@@ -428,7 +288,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
             Text(
-              'Halo, Bima',
+              'Jelajahi Katalog Buku',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
           ],
@@ -505,11 +365,14 @@ class _SearchScreenState extends State<SearchScreen> {
                 Expanded(
                   child: TextField(
                     controller: _searchController,
-                    onChanged: (val) {
-                      setState(() {});
+                    textInputAction: TextInputAction.search,
+                    onChanged: _onSearchQueryChanged,
+                    onSubmitted: (_) {
+                      _debounce?.cancel();
+                      _performSearch(resetPage: true);
                     },
                     decoration: const InputDecoration(
-                      hintText: 'Cari judul, penulis, topik...',
+                      hintText: 'Cari judul buku...',
                       hintStyle: TextStyle(
                         fontSize: 13,
                         color: AppColors.textMuted,
@@ -526,8 +389,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 if (hasText)
                   GestureDetector(
                     onTap: () {
+                      _debounce?.cancel();
                       _searchController.clear();
-                      setState(() {});
+                      _performSearch(resetPage: true);
                     },
                     child: const Icon(
                       Icons.close_rounded,
@@ -561,236 +425,46 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildCategoryChips() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Row(
-        children: List.generate(_categories.length, (index) {
-          final isSelected = _selectedCategoryIndex == index;
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                _selectedCategoryIndex = index;
-              });
-            },
-            child: Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.border,
-                ),
-              ),
-              child: Text(
-                _categories[index],
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          );
-        }),
+  Widget _buildErrorBanner() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFCECEC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5A9A9)),
       ),
-    );
-  }
-
-  // --- SEKSI DISCOVERY KETIKA BELUM ADA PENCARIAN ---
-
-  Widget _buildPopularSearchesSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: const [
-            Icon(Icons.trending_up_rounded, color: AppColors.primary, size: 16),
-            SizedBox(width: 6),
-            Text(
-              'Pencarian Populer',
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Color(0xFFB3261E),
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _errorMessage ?? 'Terjadi kesalahan',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF7A1C16)),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => _performSearch(resetPage: true),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              size: 15,
+              color: AppColors.primary,
+            ),
+            label: const Text(
+              'Muat Ulang',
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: AppColors.primary,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _popularKeywords.map((keyword) {
-            return InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () {
-                _searchController.text = keyword;
-                setState(() {});
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.search_rounded,
-                      size: 13,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      keyword,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBrowseCategoriesGrid() {
-    final categoriesData = [
-      {
-        'title': 'Sejarah',
-        'subtitle': 'Peradaban & Evolusi',
-        'icon': Icons.history_edu_rounded,
-        'index': 2,
-        'color': const Color(0xFFC06B4E),
-        'bg': const Color(0xFFF9ECE6),
-      },
-      {
-        'title': 'Filosofi',
-        'subtitle': 'Stoikisme & Mindset',
-        'icon': Icons.psychology_rounded,
-        'index': 3,
-        'color': const Color(0xFF4A7C59),
-        'bg': const Color(0xFFE8F2EC),
-      },
-      {
-        'title': 'Fiksi',
-        'subtitle': 'Sastra & Cerita Populer',
-        'icon': Icons.auto_stories_rounded,
-        'index': 1,
-        'color': const Color(0xFF536B9B),
-        'bg': const Color(0xFFEBF0FA),
-      },
-      {
-        'title': 'Sains',
-        'subtitle': 'Kosmos & Finansial',
-        'icon': Icons.biotech_rounded,
-        'index': 4,
-        'color': const Color(0xFF9B6B4A),
-        'bg': const Color(0xFFFAF1E8),
-      },
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Jelajahi Kategori',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
           ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _buildCategoryCard(categoriesData[0])),
-            const SizedBox(width: 10),
-            Expanded(child: _buildCategoryCard(categoriesData[1])),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _buildCategoryCard(categoriesData[2])),
-            const SizedBox(width: 10),
-            Expanded(child: _buildCategoryCard(categoriesData[3])),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCategoryCard(Map<String, dynamic> item) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () {
-        setState(() {
-          _selectedCategoryIndex = item['index'] as int;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: item['bg'] as Color,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: (item['color'] as Color).withOpacity(0.2),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: (item['color'] as Color).withOpacity(0.15),
-                ),
-              ),
-              child: Icon(
-                item['icon'] as IconData,
-                color: item['color'] as Color,
-                size: 18,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item['title'] as String,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    item['subtitle'] as String,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -799,14 +473,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildResultHeader(int totalCount) {
     final query = _searchController.text.trim();
-    final category = _categories[_selectedCategoryIndex];
 
-    String resultText = 'Menampilkan $totalCount buku';
-    if (query.isNotEmpty) {
-      resultText = 'Hasil "$query" ($totalCount)';
-    } else if (category != 'Semua') {
-      resultText = 'Kategori "$category" ($totalCount)';
-    }
+    final String resultText = query.isNotEmpty
+        ? 'Hasil "$query" ($totalCount)'
+        : 'Menampilkan $totalCount buku';
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -835,7 +505,7 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Row(
               children: [
                 Text(
-                  'Urutkan: $_selectedSort',
+                  'Urutkan: ${_selectedSort.label}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.primary,
@@ -866,7 +536,10 @@ class _SearchScreenState extends State<SearchScreen> {
       builder: (context) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 20.0,
+              vertical: 16.0,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -889,18 +562,19 @@ class _SearchScreenState extends State<SearchScreen> {
                   ],
                 ),
                 const Divider(),
-                ..._sortOptions.map((option) {
+                ...BookSearchSort.values.map((option) {
                   final isSelected = _selectedSort == option;
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      option,
+                      option.label,
                       style: TextStyle(
                         color: isSelected
                             ? AppColors.primary
                             : AppColors.textPrimary,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
                     ),
                     trailing: isSelected
@@ -911,6 +585,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         _selectedSort = option;
                       });
                       Navigator.pop(context);
+                      _performSearch(resetPage: true);
                     },
                   );
                 }),
@@ -922,9 +597,48 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  // --- PAGINATION ---
+
+  Widget _buildLoadMoreButton() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Center(
+        child: OutlinedButton(
+          onPressed: _isLoadingMore
+              ? null
+              : () => _performSearch(resetPage: false),
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: AppColors.primary),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+          ),
+          child: _isLoadingMore
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
+                  ),
+                )
+              : const Text(
+                  'Muat Lebih Banyak',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
   // --- EMPTY STATE ---
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(bool hasSearchQuery) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
@@ -954,8 +668,10 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Tidak ada buku yang cocok dengan "${_searchController.text}". '
-            'Coba periksa ejaan atau ubah pilihan kategori.',
+            hasSearchQuery
+                ? 'Tidak ada buku yang cocok dengan "${_searchController.text}". '
+                      'Coba periksa ejaan atau muat ulang.'
+                : 'Belum ada buku yang tersedia saat ini.',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 12,
@@ -964,24 +680,50 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          ElevatedButton.icon(
-            onPressed: () {
-              _searchController.clear();
-              setState(() {
-                _selectedCategoryIndex = 0;
-              });
-            },
-            icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('Reset Pencarian'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () => _performSearch(resetPage: true),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Muat Ulang'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
               ),
-            ),
+              if (hasSearchQuery)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _debounce?.cancel();
+                    _searchController.clear();
+                    _performSearch(resetPage: true);
+                  },
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  label: const Text('Reset Pencarian'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -990,37 +732,141 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // --- CARD BUKU DINAMIS ---
 
-  Widget _buildBookCard(SearchBookModel book) {
-    final isReading = book.status == 'READING';
-    final isCompleted = book.status == 'COMPLETED';
+  String _effectiveStatus(BookModel book) {
+    return _localStatusOverrides[book.id] ?? book.userBook?.status ?? 'NEW';
+  }
 
-    final double progress = book.totalPage > 0
-        ? (book.currentPage / book.totalPage).clamp(0.0, 1.0)
+  int _effectiveCurrentPage(BookModel book) {
+    return _localPageOverrides[book.id] ?? book.userBook?.currentPage ?? 0;
+  }
+
+  bool _effectiveFavorite(BookModel book) {
+    final base = book.userBook?.isFavorite ?? false;
+    return _localFavoriteOverrides.contains(book.id) ? !base : base;
+  }
+
+  Future<void> _toggleFavorite(BookModel book) async {
+    if (book.id <= 0 || _togglingFavoriteIds.contains(book.id)) {
+      return;
+    }
+
+    final previousFavorite = _effectiveFavorite(book);
+    final nextFavorite = !previousFavorite;
+
+    setState(() {
+      _togglingFavoriteIds.add(book.id);
+      if (_localFavoriteOverrides.contains(book.id)) {
+        _localFavoriteOverrides.remove(book.id);
+      } else {
+        _localFavoriteOverrides.add(book.id);
+      }
+    });
+
+    try {
+      final savedFavorite = await ref
+          .read(bookRepositoryProvider)
+          .setBookFavorite(bookId: book.id, isFavorite: nextFavorite);
+
+      if (!mounted) return;
+
+      final base = book.userBook?.isFavorite ?? false;
+      setState(() {
+        _togglingFavoriteIds.remove(book.id);
+        if (savedFavorite != base) {
+          _localFavoriteOverrides.add(book.id);
+        } else {
+          _localFavoriteOverrides.remove(book.id);
+        }
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedFavorite
+                ? 'Buku disimpan ke favorit'
+                : 'Buku dihapus dari favorit',
+          ),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    } on BookRepositoryException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _togglingFavoriteIds.remove(book.id);
+        if (_localFavoriteOverrides.contains(book.id)) {
+          _localFavoriteOverrides.remove(book.id);
+        } else {
+          _localFavoriteOverrides.add(book.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _togglingFavoriteIds.remove(book.id);
+        if (_localFavoriteOverrides.contains(book.id)) {
+          _localFavoriteOverrides.remove(book.id);
+        } else {
+          _localFavoriteOverrides.add(book.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memperbarui status favorit.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _syncBookFromDetail(BookModel updatedBook) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _books = _books
+          .map((item) => item.id == updatedBook.id ? updatedBook : item)
+          .toList();
+    });
+  }
+
+  Future<void> _openBookDetail(BookModel book) async {
+    final result = await Navigator.push<BookModel>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookDetailScreen(
+          book: book,
+          bookId: book.id > 0 ? book.id : null,
+          workKey: book.bookApiKey.isNotEmpty ? book.bookApiKey : null,
+          onBookUpdated: _syncBookFromDetail,
+          currentPage: _effectiveCurrentPage(book),
+        ),
+      ),
+    );
+    if (result != null) {
+      _syncBookFromDetail(result);
+    }
+  }
+
+  Widget _buildBookCard(BookModel book) {
+    final status = _effectiveStatus(book);
+    final currentPage = _effectiveCurrentPage(book);
+    final isFavorite = _effectiveFavorite(book);
+    final isReading = status == 'READING';
+
+    final double progress = book.pageCount > 0
+        ? (currentPage / book.pageCount).clamp(0.0, 1.0)
         : 0.0;
     final int percent = (progress * 100).toInt();
 
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => BookDetailScreen(
-              title: book.title,
-              author: book.author,
-              totalPage: book.totalPage,
-              currentPage: book.currentPage,
-              publisher: book.publisher,
-              firstPublishYear: book.publishYear,
-              tags: book.tags,
-              rating: book.rating,
-              ratingCount: book.reviewCount,
-              description: book.summary,
-              coverUrl: book.coverUrl,
-            ),
-          ),
-        );
-      },
+      onTap: () => _openBookDetail(book),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -1033,16 +879,14 @@ class _SearchScreenState extends State<SearchScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Cover Buku
                 BookCoverImage(
-                  imageUrl: book.coverUrl,
+                  imageUrl: book.resolvedCoverUrl,
                   width: 75,
                   height: 110,
                   borderRadius: BorderRadius.circular(8),
                   fallbackTitle: book.title,
                 ),
                 const SizedBox(width: 12),
-                // Informasi Buku
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1050,20 +894,16 @@ class _SearchScreenState extends State<SearchScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Status Badge
-                          _buildStatusBadge(book),
-                          // Tombol Favorit Interaktif
+                          _buildStatusBadge(book, status, currentPage),
                           GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                book.isFavorite = !book.isFavorite;
-                              });
-                            },
+                            onTap: _togglingFavoriteIds.contains(book.id)
+                                ? null
+                                : () => _toggleFavorite(book),
                             child: Icon(
-                              book.isFavorite
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
-                              color: book.isFavorite
+                              isFavorite
+                                  ? Icons.bookmark
+                                  : Icons.bookmark_border,
+                              color: isFavorite
                                   ? AppColors.primary
                                   : AppColors.textMuted,
                               size: 18,
@@ -1085,7 +925,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        book.author,
+                        book.primaryAuthor,
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
@@ -1094,29 +934,30 @@ class _SearchScreenState extends State<SearchScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 6),
-                      // Rating & Ulasan
                       Row(
                         children: [
                           const Icon(Icons.star, color: Colors.amber, size: 13),
                           const SizedBox(width: 4),
                           Text(
-                            book.rating.toString(),
+                            book.bookRate != null
+                                ? book.bookRate!.toStringAsFixed(1)
+                                : '-',
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          Text(
-                            ' · ${book.reviewCount}',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: AppColors.textMuted,
+                          if (book.firstPublishYear > 0)
+                            Text(
+                              ' · ${book.firstPublishYear}',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: AppColors.textMuted,
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                      // Progress Bar untuk buku yang sedang dibaca
                       if (isReading) ...[
                         const SizedBox(height: 8),
                         ClipRRect(
@@ -1142,7 +983,9 @@ class _SearchScreenState extends State<SearchScreen> {
                               ),
                             ),
                             Text(
-                              '${book.currentPage}/${book.totalPage} hal',
+                              book.pageCount > 0
+                                  ? '$currentPage/${book.pageCount} hal'
+                                  : '$currentPage hal',
                               style: const TextStyle(
                                 fontSize: 9,
                                 color: AppColors.textMuted,
@@ -1159,36 +1002,44 @@ class _SearchScreenState extends State<SearchScreen> {
             const SizedBox(height: 12),
             const Divider(height: 1, color: AppColors.border),
             const SizedBox(height: 8),
-            // Tombol Aksi Bawah Card
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.category_outlined,
-                      size: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      book.category,
-                      style: const TextStyle(
-                        fontSize: 11,
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.category_outlined,
+                        size: 13,
                         color: AppColors.textSecondary,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '• ${book.totalPage} Hal',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textMuted,
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          book.primaryCategory,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      if (book.pageCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '• ${book.pageCount} Hal',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                _buildActionButton(book),
+                const SizedBox(width: 8),
+                _buildActionButton(book, status),
               ],
             ),
           ],
@@ -1197,8 +1048,11 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildStatusBadge(SearchBookModel book) {
-    if (book.status == 'READING') {
+  Widget _buildStatusBadge(BookModel book, String status, int currentPage) {
+    if (status == 'READING') {
+      final pageText = book.pageCount > 0
+          ? 'hal $currentPage/${book.pageCount}'
+          : 'hal $currentPage';
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
@@ -1206,7 +1060,7 @@ class _SearchScreenState extends State<SearchScreen> {
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
-          'Sedang Dibaca (hal ${book.currentPage}/${book.totalPage})',
+          'Sedang Dibaca ($pageText)',
           style: const TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.bold,
@@ -1214,16 +1068,16 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
       );
-    } else if (book.status == 'COMPLETED') {
+    } else if (status == 'COMPLETED') {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: const Color(0xFFEAF1FA),
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Row(
+        child: const Row(
           mainAxisSize: MainAxisSize.min,
-          children: const [
+          children: [
             Icon(Icons.check_circle, size: 11, color: Color(0xFF3B71CA)),
             SizedBox(width: 3),
             Text(
@@ -1256,29 +1110,10 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Widget _buildActionButton(SearchBookModel book) {
-    if (book.status == 'READING') {
+  Widget _buildActionButton(BookModel book, String status) {
+    if (status == 'READING') {
       return ElevatedButton.icon(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => BookDetailScreen(
-                title: book.title,
-                author: book.author,
-                totalPage: book.totalPage,
-                currentPage: book.currentPage,
-                publisher: book.publisher,
-                firstPublishYear: book.publishYear,
-                tags: book.tags,
-                rating: book.rating,
-                ratingCount: book.reviewCount,
-                description: book.summary,
-                coverUrl: book.coverUrl,
-              ),
-            ),
-          );
-        },
+        onPressed: () => _openBookDetail(book),
         icon: const Icon(Icons.menu_book, size: 13, color: AppColors.primary),
         label: const Text(
           'Lanjut',
@@ -1290,17 +1125,15 @@ class _SearchScreenState extends State<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
-    } else if (book.status == 'COMPLETED') {
+    } else if (status == 'COMPLETED') {
       return ElevatedButton.icon(
         onPressed: () {
           setState(() {
-            book.currentPage = 0;
-            book.status = 'READING';
+            _localPageOverrides[book.id] = 0;
+            _localStatusOverrides[book.id] = 'READING';
           });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1320,21 +1153,21 @@ class _SearchScreenState extends State<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
     } else {
       return ElevatedButton.icon(
         onPressed: () {
           setState(() {
-            book.currentPage = 1;
-            book.status = 'READING';
+            _localPageOverrides[book.id] = 1;
+            _localStatusOverrides[book.id] = 'READING';
           });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Buku "${book.title}" ditambahkan ke Sedang Dibaca!'),
+              content: Text(
+                'Buku "${book.title}" ditambahkan ke Sedang Dibaca!',
+              ),
               duration: const Duration(seconds: 1),
             ),
           );
@@ -1354,9 +1187,7 @@ class _SearchScreenState extends State<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
     }

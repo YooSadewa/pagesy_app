@@ -1,11 +1,11 @@
 enum FriendshipStatus { none, pending, incoming, friends }
 
 FriendshipStatus _parseStatus(String value) => switch (value) {
-  'pending' => FriendshipStatus.pending,
-  'incoming' => FriendshipStatus.incoming,
-  'friends' => FriendshipStatus.friends,
-  _ => FriendshipStatus.none,
-};
+      'pending' => FriendshipStatus.pending,
+      'incoming' => FriendshipStatus.incoming,
+      'friends' => FriendshipStatus.friends,
+      _ => FriendshipStatus.none,
+    };
 
 /// Pengguna dalam daftar teman, hasil pencarian, atau saran teman.
 class FriendUser {
@@ -32,36 +32,174 @@ class FriendUser {
       id: json['id'].toString(),
       name: json['name'] as String,
       username: json['username'] as String,
-      status:
-          status ??
-          (rawStatus == null ? FriendshipStatus.none : _parseStatus(rawStatus)),
+      status: status ??
+          (rawStatus == null
+              ? FriendshipStatus.none
+              : _parseStatus(rawStatus)),
       mutualCount: (json['mutual_count'] as int?) ?? 0,
     );
   }
 
   FriendUser copyWith({FriendshipStatus? status}) => FriendUser(
-    id: id,
-    name: name,
-    username: username,
-    status: status ?? this.status,
-    mutualCount: mutualCount,
-  );
+        id: id,
+        name: name,
+        username: username,
+        status: status ?? this.status,
+        mutualCount: mutualCount,
+      );
 }
 
 /// Permintaan pertemanan yang masuk.
 class FriendRequest {
+  const FriendRequest({
+    required this.id,
+    this.status = 'pending',
+    required this.sender,
+    this.createdAt,
+  });
+
   final String id;
+  final String status;
   final FriendUser sender;
+  final String? createdAt;
 
-  const FriendRequest({required this.id, required this.sender});
+  factory FriendRequest.fromJson(Map<String, dynamic> json) => FriendRequest(
+        id: json['id'].toString(),
+        status: (json['status'] as String?) ?? 'pending',
+        sender: FriendUser.fromJson(
+          Map<String, dynamic>.from(json['sender'] as Map),
+          status: FriendshipStatus.incoming,
+        ),
+        createdAt: json['created_at'] as String?,
+      );
+}
 
-  factory FriendRequest.fromJson(Map<String, dynamic> json) {
-    return FriendRequest(
+class FriendCandidate {
+  const FriendCandidate({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.friendshipStatus,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+
+  /// none | pending | incoming | friends
+  final String friendshipStatus;
+
+  factory FriendCandidate.fromJson(Map<String, dynamic> json) =>
+      FriendCandidate(
+        id: json['id'].toString(),
+        name: json['name'] as String,
+        username: json['username'] as String,
+        friendshipStatus: json['friendship_status'] as String,
+      );
+}
+
+class FriendSuggestion {
+  const FriendSuggestion({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.mutualCount,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+  final int mutualCount;
+
+  factory FriendSuggestion.fromJson(Map<String, dynamic> json) =>
+      FriendSuggestion(
+        id: json['id'].toString(),
+        name: json['name'] as String,
+        username: json['username'] as String,
+        mutualCount: (json['mutual_count'] as num).toInt(),
+      );
+}
+
+class HeaderInfo {
+  const HeaderInfo({
+    required this.username,
+    required this.streak,
+    this.avatarPath,
+  });
+
+  final String username;
+  final int streak;
+  final String? avatarPath;
+}
+
+class FriendBook {
+  const FriendBook({
+    required this.id,
+    required this.title,
+    required this.currentPage,
+    this.pageCount,
+    this.coverId,
+  });
+
+  final String id;
+  final String title;
+  final String? coverId;
+  final int currentPage;
+  final int? pageCount;
+
+  factory FriendBook.fromJson(Map<String, dynamic> json) => FriendBook(
+        id: json['id'].toString(),
+        title: json['title'] as String,
+        coverId: json['cover_id'] as String?,
+        currentPage: (json['current_page'] as num).toInt(),
+        pageCount: (json['page_count'] as num?)?.toInt(),
+      );
+}
+
+class FriendProfile {
+  const FriendProfile({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.currentStreak,
+    required this.longestStreak,
+    required this.totalBooks,
+    required this.completedBooks,
+    required this.mutualBooks,
+    required this.myBooks,
+    required this.reading,
+    required this.favorites,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+  final int currentStreak;
+  final int longestStreak;
+  final int totalBooks;
+  final int completedBooks;
+  final int mutualBooks;
+  final int myBooks;
+  final List<FriendBook> reading;
+  final List<FriendBook> favorites;
+
+  factory FriendProfile.fromJson(Map<String, dynamic> json) {
+    List<FriendBook> books(dynamic v) => (v as List)
+        .map((e) => FriendBook.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+
+    return FriendProfile(
       id: json['id'].toString(),
-      sender: FriendUser.fromJson(
-        json['sender'] as Map<String, dynamic>,
-        status: FriendshipStatus.incoming,
-      ),
+      name: json['name'] as String,
+      username: json['username'] as String,
+      currentStreak: (json['current_streak'] as num).toInt(),
+      longestStreak: (json['longest_streak'] as num).toInt(),
+      totalBooks: (json['total_books'] as num).toInt(),
+      completedBooks: (json['completed_books'] as num).toInt(),
+      mutualBooks: (json['mutual_books'] as num).toInt(),
+      myBooks: (json['my_books'] as num).toInt(),
+      reading: books(json['reading']),
+      favorites: books(json['favorites']),
     );
   }
 }

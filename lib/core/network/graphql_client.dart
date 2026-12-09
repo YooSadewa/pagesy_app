@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphql_flutter/graphql_flutter.dart'
     hide NetworkException, ServerException;
 import 'package:http/http.dart' as http;
-
 import '../constants/api_constants.dart';
 import '../error/app_exception.dart';
 import '../storage/secure_storage.dart';
@@ -45,6 +44,7 @@ final graphQLClientProvider = Provider<ValueNotifier<GraphQLClient>>((ref) {
     GraphQLClient(
       link: authLink.concat(httpLink),
       cache: GraphQLCache(store: InMemoryStore()),
+      queryRequestTimeout: const Duration(seconds: 40),
     ),
   );
 });

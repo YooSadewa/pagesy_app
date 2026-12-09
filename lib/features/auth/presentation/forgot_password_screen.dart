@@ -1,18 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/auth_service.dart';
 import 'check_email_screen.dart';
+import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
-class ForgotPasswordScreen extends StatefulWidget {
+class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
 }
 
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
+  bool _loading = false;
+  String? _emailError;
+  String? _formError;
 
   @override
   void dispose() {
@@ -20,16 +27,42 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _handleSubmit() {
-    final email = _emailController.text.trim().isNotEmpty
-        ? _emailController.text.trim()
-        : 'nama@email.com';
+  Future<void> _handleSubmit() async {
+    final email = _emailController.text.trim();
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CheckEmailScreen(email: email),
-      ),
-    );
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      setState(() {
+        _emailError = 'Format email tidak valid';
+        _formError = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _emailError = null;
+      _formError = null;
+    });
+    try {
+      await ref.read(authServiceProvider).forgotPassword(email);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => CheckEmailScreen(email: email)),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.fields.containsKey('email')) {
+          _emailError = e.fields['email'];
+        } else {
+          _formError = e.message;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _formError = 'Terjadi kesalahan. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -142,11 +175,25 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_formError != null) ...[
+                          AuthErrorBanner(message: _formError!),
+                          const SizedBox(height: 16),
+                        ],
+
                         AuthTextField(
                           label: 'Alamat Email',
                           hintText: 'nama@email.com',
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
+                          errorText: _emailError,
+                          onChanged: (_) {
+                            if (_emailError != null || _formError != null) {
+                              setState(() {
+                                _emailError = null;
+                                _formError = null;
+                              });
+                            }
+                          },
                           suffixIcon: const Icon(
                             Icons.mail_outline_rounded,
                             color: Color(0xFF8C7D73),
@@ -167,15 +214,24 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            onPressed: _handleSubmit,
-                            child: const Text(
-                              'Kirim Tautan Reset',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
+                            onPressed: _loading ? null : _handleSubmit,
+                            child: _loading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Kirim Tautan Reset',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
@@ -218,4 +274,3 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 }
-

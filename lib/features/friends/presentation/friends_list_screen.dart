@@ -1,14 +1,14 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_colors.dart';
-import '../../../core/error/app_exception.dart';
+import 'friend_profile_screen.dart';
+import 'add_friend_screen.dart';
+import 'friend_requests_screen.dart';
+import 'friends_providers.dart';
+import '../data/friend_models.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
-import '../data/friend_models.dart';
-import '../data/friend_repository.dart';
+import '../../../core/widgets/app_header.dart';
 
 class SocialScreen extends ConsumerStatefulWidget {
   const SocialScreen({super.key});
@@ -19,513 +19,371 @@ class SocialScreen extends ConsumerStatefulWidget {
 
 class _SocialScreenState extends ConsumerState<SocialScreen> {
   final _searchController = TextEditingController();
-  Timer? _debounce;
-
-  List<FriendUser> _friends = [];
-  List<FriendRequest> _requests = [];
-  List<FriendUser> _suggestions = [];
-  List<FriendUser>? _searchResults;
-
-  bool _loading = true;
-  bool _searching = false;
-  String? _error;
-
-  /// ID user/permintaan yang sedang diproses, untuk menonaktifkan tombolnya.
-  final Set<String> _busyIds = {};
-
-  FriendRepository get _repo => ref.read(friendRepositoryProvider);
-
-  @override
-  void initState() {
-    super.initState();
-    _loadAll();
-  }
+  String _query = '';
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadAll() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final results = await Future.wait([
-        _repo.fetchFriends(),
-        _repo.fetchIncomingRequests(),
-        _repo.fetchSuggestions(),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _friends = results[0] as List<FriendUser>;
-        _requests = results[1] as List<FriendRequest>;
-        _suggestions = results[2] as List<FriendUser>;
-        _loading = false;
-      });
-    } on AppException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    }
-  }
-
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    final keyword = value.trim();
-    if (keyword.length < 2) {
-      setState(() {
-        _searchResults = null;
-        _searching = false;
-      });
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 400), () => _search(keyword));
-  }
-
-  Future<void> _search(String keyword) async {
-    setState(() => _searching = true);
-    try {
-      final results = await _repo.searchUsers(keyword);
-      if (!mounted || _searchController.text.trim() != keyword) return;
-      setState(() => _searchResults = results);
-    } on AppException catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => _searching = false);
-    }
-  }
-
-  Future<void> _guard(String id, Future<void> Function() action) async {
-    if (_busyIds.contains(id)) return;
-    setState(() => _busyIds.add(id));
-    try {
-      await action();
-    } on AppException catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => _busyIds.remove(id));
-    }
-  }
-
-  void _sendRequest(FriendUser user) => _guard(user.id, () async {
-    await _repo.sendRequest(user.id);
-    if (!mounted) return;
-    setState(() {
-      _suggestions = _suggestions.where((u) => u.id != user.id).toList();
-      _searchResults = _searchResults
-          ?.map(
-            (u) => u.id == user.id
-                ? u.copyWith(status: FriendshipStatus.pending)
-                : u,
-          )
-          .toList();
-    });
-    _showMessage('Permintaan pertemanan dikirim ke ${user.name}');
-  });
-
-  void _respond(FriendRequest request, {required bool accept}) =>
-      _guard(request.id, () async {
-        await _repo.respondRequest(request.id, accept: accept);
-        if (!mounted) return;
-        setState(() {
-          _requests = _requests.where((r) => r.id != request.id).toList();
-          if (accept) {
-            _friends = [
-              ..._friends,
-              request.sender.copyWith(status: FriendshipStatus.friends),
-            ];
-          }
-        });
-      });
-
-  Future<void> _removeFriend(FriendUser user) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hapus teman?'),
-        content: Text('${user.name} akan dihapus dari daftar temanmu.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
-          ),
-        ],
+  // Badge angka kecil (dipakai di chip tombol Permintaan Baru)
+  Widget _countBadge(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3DDD3),
+        borderRadius: BorderRadius.circular(10),
       ),
-    );
-    if (confirmed != true) return;
-
-    await _guard(user.id, () async {
-      await _repo.removeFriend(user.id);
-      if (!mounted) return;
-      setState(() => _friends = _friends.where((u) => u.id != user.id).toList());
-    });
-  }
-
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
-          title: const Text('Teman & Komunitas'),
-          backgroundColor: AppColors.background,
-          bottom: TabBar(
-            labelColor: AppColors.primary,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.primary,
-            tabs: [
-              const Tab(text: 'Teman'),
-              Tab(
-                text: _requests.isEmpty
-                    ? 'Permintaan'
-                    : 'Permintaan (${_requests.length})',
-              ),
-              const Tab(text: 'Cari'),
-            ],
-          ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Color(0xFFC05621),
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-            ? _MessageView(
-                message: _error!,
-                actionLabel: 'Coba Lagi',
-                onAction: _loadAll,
-              )
-            : TabBarView(
-                children: [
-                  _buildFriendsTab(),
-                  _buildRequestsTab(),
-                  _buildSearchTab(),
-                ],
-              ),
-        bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.social),
       ),
     );
   }
 
-  Widget _buildFriendsTab() {
-    if (_friends.isEmpty) {
-      return const _MessageView(
-        message: 'Belum ada teman.\nCari pengguna di tab "Cari".',
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _loadAll,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final user in _friends)
-            _UserTile(
-              user: user,
-              trailing: IconButton(
-                tooltip: 'Hapus teman',
-                icon: const Icon(
-                  Icons.person_remove_outlined,
-                  color: AppColors.textSecondary,
-                ),
-                onPressed: _busyIds.contains(user.id)
-                    ? null
-                    : () => _removeFriend(user),
-              ),
-            ),
-        ],
-      ),
-    );
+  String _initials(String name) {
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 
-  Widget _buildRequestsTab() {
-    if (_requests.isEmpty) {
-      return const _MessageView(message: 'Tidak ada permintaan pertemanan.');
+  // Bentuk map sama seperti data dummy sebelumnya, supaya FriendProfileScreen
+  // tidak perlu diubah. API belum punya streak/status/online, jadi diberi default.
+  Map<String, dynamic> _toMap(FriendUser f) => {
+        'id': f.id,
+        'name': f.name,
+        'username': '@${f.username}',
+        'avatar': _initials(f.name),
+        'streak': null,
+        'status': '@${f.username}',
+        'isOnline': false,
+      };
+
+  void _reload() {
+    ref.invalidate(myFriendsProvider);
+    ref.invalidate(incomingRequestsProvider);
+    ref.invalidate(headerInfoProvider);
+  }
+
+  Future<void> _onRefresh() async {
+    _reload();
+    try {
+      await Future.wait([
+        ref.read(myFriendsProvider.future),
+        ref.read(incomingRequestsProvider.future),
+      ]);
+    } catch (_) {
+      // Error state is handled by AsyncValue providers.
     }
-    return RefreshIndicator(
-      onRefresh: _loadAll,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final request in _requests)
-            _UserTile(
-              user: request.sender,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton(
-                    onPressed: _busyIds.contains(request.id)
-                        ? null
-                        : () => _respond(request, accept: false),
-                    child: const Text(
-                      'Tolak',
-                      style: TextStyle(color: AppColors.textSecondary),
+  }
+
+  Widget _friendsCard(List<Map<String, dynamic>> friends) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: friends.length,
+        separatorBuilder: (context, index) =>
+            Divider(height: 1, color: Colors.grey.shade100),
+        itemBuilder: (context, index) {
+          final friend = friends[index];
+          return ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            leading: Stack(
+              children: [
+                CircleAvatar(
+                  backgroundColor: const Color(0xFFF3D5C5),
+                  child: Text(
+                    friend['avatar'],
+                    style: const TextStyle(
+                      color: Color(0xFF8B4513),
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  _PrimaryChipButton(
-                    label: 'Terima',
-                    onPressed: _busyIds.contains(request.id)
-                        ? null
-                        : () => _respond(request, accept: true),
+                ),
+                if (friend['isOnline'])
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: Colors.green,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    friend['name'],
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (friend['streak'] != null)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFBE9E1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '🔥 ${friend['streak']}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFFC05621),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                friend['status'],
+                style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+              ),
+            ),
+            trailing: OutlinedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => FriendProfileScreen(friend: friend),
+                  ),
+                ).then((_) => _reload());
+              },
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(60, 32),
+                side: const BorderSide(color: Color(0xFFE2B8A3)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: const Text(
+                'Profil',
+                style: TextStyle(color: Color(0xFFC05621), fontSize: 12),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _messageCard(String text, {VoidCallback? onRetry}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        children: [
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: onRetry, child: const Text('Coba lagi')),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final friendsAsync = ref.watch(myFriendsProvider);
+    final pendingCount = ref
+        .watch(incomingRequestsProvider)
+        .maybeWhen(data: (l) => l.length, orElse: () => 0);
+
+    final total = friendsAsync.maybeWhen(data: (l) => l.length, orElse: () => 0);
+
+    final header = ref.watch(headerInfoProvider).maybeWhen(
+          data: (h) => h,
+          orElse: () => const HeaderInfo(username: '', streak: 0),
+        );
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFFAF7F2),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFFAF7F2),
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        title: AppHeader(
+          username: header.username,
+          streakCount: header.streak,
+          avatarPath: header.avatarPath,
+        ),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _onRefresh,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _searchController,
+                onChanged: (v) =>
+                    setState(() => _query = v.trim().toLowerCase()),
+                decoration: InputDecoration(
+                  hintText: 'Cari username...',
+                  prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: Colors.grey.shade300),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Color(0xFFC05621)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const AddFriendScreen(),
+                          ),
+                        ).then((_) => _reload());
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFC05621),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Tambah Teman'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const FriendRequestsScreen(),
+                          ),
+                        ).then((_) => _reload());
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.black87,
+                        side: BorderSide(color: Colors.grey.shade300),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.mail_outline,
+                        color: Color(0xFFC05621),
+                      ),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Permintaan Baru'),
+                            if (pendingCount > 0) ...[
+                              const SizedBox(width: 6),
+                              _countBadge('$pendingCount'),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchTab() {
-    final results = _searchResults;
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: TextField(
-            controller: _searchController,
-            onChanged: _onSearchChanged,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Cari username, nama, atau email',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searching
-                  ? const Padding(
-                      padding: EdgeInsets.all(14),
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : null,
-              filled: true,
-              fillColor: AppColors.surface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: results != null
-              ? _buildSearchResults(results)
-              : _buildSuggestions(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSearchResults(List<FriendUser> results) {
-    if (results.isEmpty) {
-      return const _MessageView(message: 'Pengguna tidak ditemukan.');
-    }
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        for (final user in results)
-          _UserTile(user: user, trailing: _statusAction(user)),
-      ],
-    );
-  }
-
-  Widget _buildSuggestions() {
-    if (_suggestions.isEmpty) {
-      return const _MessageView(
-        message: 'Ketik minimal 2 huruf untuk mencari pengguna.',
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            'SARAN TEMAN',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textSecondary,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-        for (final user in _suggestions)
-          _UserTile(
-            user: user,
-            subtitle: user.mutualCount > 0
-                ? '${user.mutualCount} teman yang sama'
-                : null,
-            trailing: _statusAction(user),
-          ),
-      ],
-    );
-  }
-
-  Widget _statusAction(FriendUser user) => switch (user.status) {
-    FriendshipStatus.none => _PrimaryChipButton(
-      label: 'Tambah',
-      onPressed: _busyIds.contains(user.id) ? null : () => _sendRequest(user),
-    ),
-    FriendshipStatus.pending => const _StatusLabel('Menunggu'),
-    FriendshipStatus.incoming => const _StatusLabel('Cek Permintaan'),
-    FriendshipStatus.friends => const _StatusLabel('Berteman'),
-  };
-}
-
-class _UserTile extends StatelessWidget {
-  final FriendUser user;
-  final String? subtitle;
-  final Widget trailing;
-
-  const _UserTile({required this.user, required this.trailing, this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    final initial = user.name.isEmpty ? '?' : user.name[0].toUpperCase();
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: AppColors.tagOrangeBg,
-            child: Text(
-              initial,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
+              const SizedBox(height: 24),
+              Text(
+                'Daftar Teman ($total)',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: 'Serif',
                 ),
-                Text(
-                  subtitle ?? '@${user.username}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          trailing,
-        ],
-      ),
-    );
-  }
-}
-
-class _PrimaryChipButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onPressed;
-
-  const _PrimaryChipButton({required this.label, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-    );
-  }
-}
-
-class _StatusLabel extends StatelessWidget {
-  final String text;
-
-  const _StatusLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.bold,
-        color: AppColors.textSecondary,
-      ),
-    );
-  }
-}
-
-class _MessageView extends StatelessWidget {
-  final String message;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _MessageView({required this.message, this.actionLabel, this.onAction});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textSecondary),
-            ),
-            if (actionLabel != null) ...[
+              ),
               const SizedBox(height: 12),
-              OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
+              friendsAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => _messageCard(
+                  e.toString(),
+                  onRetry: () => ref.invalidate(myFriendsProvider),
+                ),
+                data: (list) {
+                  final filtered = list
+                      .where(
+                        (f) =>
+                            _query.isEmpty ||
+                            f.name.toLowerCase().contains(_query) ||
+                            f.username.toLowerCase().contains(_query),
+                      )
+                      .map(_toMap)
+                      .toList();
+                  if (filtered.isEmpty) {
+                    return _messageCard(
+                      list.isEmpty
+                          ? 'Belum ada teman. Tekan Tambah Teman untuk mulai.'
+                          : 'Tidak ada teman yang cocok.',
+                    );
+                  }
+                  return _friendsCard(filtered);
+                },
+              ),
             ],
-          ],
+          ),
         ),
       ),
+      bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.social),
     );
   }
 }

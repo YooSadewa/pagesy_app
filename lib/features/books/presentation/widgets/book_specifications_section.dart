@@ -6,7 +6,7 @@ class BookSpecificationsSection extends StatelessWidget {
   final String isbn10;
   final String publisher;
   final int publishYear;
-  final String editionInfo;
+  final String? editionInfo;
   final String language;
   final String physicalDesc;
   final List<String> subjects;
@@ -17,7 +17,7 @@ class BookSpecificationsSection extends StatelessWidget {
     required this.isbn10,
     required this.publisher,
     required this.publishYear,
-    required this.editionInfo,
+    this.editionInfo,
     required this.language,
     required this.physicalDesc,
     required this.subjects,
@@ -25,6 +25,15 @@ class BookSpecificationsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String publishYearText;
+    if (publishYear > 0) {
+      publishYearText = editionInfo != null && editionInfo!.trim().isNotEmpty
+          ? '$publishYear (${editionInfo!.trim()})'
+          : '$publishYear';
+    } else {
+      publishYearText = '-';
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -75,7 +84,7 @@ class BookSpecificationsSection extends StatelessWidget {
               const Divider(height: 20, thickness: 0.5, color: Color(0xFFF3EFE9)),
               _buildSpecRow(
                 label: 'Tahun Terbit Pertama',
-                value: '$publishYear ($editionInfo)',
+                value: publishYearText,
               ),
               const Divider(height: 20, thickness: 0.5, color: Color(0xFFF3EFE9)),
               _buildSpecRow(label: 'Bahasa', value: language),
@@ -143,33 +152,44 @@ class BookSpecificationsSection extends StatelessWidget {
           flex: 7,
           child: Align(
             alignment: Alignment.centerRight,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 6,
-              runSpacing: 6,
-              children: subjects
-                  .map(
-                    (sub) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF4F0EA),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        sub,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF423D37),
-                        ),
-                      ),
+            child: subjects.isEmpty
+                ? const Text(
+                    '-',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
                   )
-                  .toList(),
-            ),
+                : Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: subjects
+                        .take(5)
+                        .map(
+                          (sub) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF4F0EA),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              sub,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF423D37),
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
           ),
         ),
       ],

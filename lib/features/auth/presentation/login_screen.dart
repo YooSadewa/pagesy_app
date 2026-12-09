@@ -1,408 +1,335 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class LoginScreen extends StatefulWidget {
+import '../data/auth_service.dart'; // sesuaikan path
+import 'forgot_password_screen.dart';
+import 'register_screen.dart';
+import 'widgets/auth_error_banner.dart';
+import 'widgets/auth_widgets.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
-  // Warna utama
-  static const Color _primary = Color(0xFFA33C14);
-  static const Color _dark = Color(0xFF1F1A17);
-  static const Color _fieldFill = Color(0xFFF4EEE8);
-  static const Color _fieldBorder = Color(0xFFE6DDD3);
-
-  bool _obscurePassword = true;
-  bool _rememberMe = false;
-  final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _loading = false;
+  String? _formError; // pesan error yang tampil sebagai banner
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  InputDecoration _inputDecoration({
-    required String hint,
-    required IconData icon,
-    Widget? suffix,
-  }) {
-    OutlineInputBorder border(Color color, [double width = 1]) =>
-        OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: color, width: width),
-        );
-
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: GoogleFonts.plusJakartaSans(
-        color: const Color(0xFF9A918A),
-        fontSize: 14,
-      ),
-      prefixIcon: Icon(icon, color: const Color(0xFF4A423D), size: 20),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: _fieldFill,
-      contentPadding: const EdgeInsets.symmetric(vertical: 16),
-      border: border(_fieldBorder),
-      enabledBorder: border(_fieldBorder),
-      focusedBorder: border(_primary, 1.5),
-    );
+  void _clearFormError() {
+    if (_formError != null) setState(() => _formError = null);
   }
 
-  Widget _label(String text) => Text(
-        text,
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-          color: _dark,
-        ),
+  Future<void> _handleLogin() async {
+    final identifier = _identifierController.text.trim();
+    final password = _passwordController.text;
+
+    if (identifier.isEmpty || password.isEmpty) {
+      setState(
+        () => _formError = 'Isi email atau nama pengguna dan kata sandi.',
       );
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _formError = null;
+    });
+    try {
+      await ref.read(authServiceProvider).login(identifier, password);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('/home');
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _formError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _formError = 'Terjadi kesalahan. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        // Background gradasi putih -> peach tipis
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFFFFF), Color(0xFFFDF3EC), Color(0xFFFBE9DD)],
-            stops: [0.0, 0.6, 1.0],
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Semburat hijau tipis di kiri
-            Positioned(
-              left: -120,
-              top: 220,
-              child: Container(
-                width: 260,
-                height: 260,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFFDDEFD9).withAlpha(120),
-                      const Color(0xFFDDEFD9).withAlpha(0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Semburat peach di kanan atas
-            Positioned(
-              right: -120,
-              top: -60,
-              child: Container(
-                width: 280,
-                height: 280,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFFFCE3D3).withAlpha(150),
-                      const Color(0xFFFCE3D3).withAlpha(0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _buildHeader(),
-                      const SizedBox(height: 48),
-                      _buildFormCard(),
-                      const SizedBox(height: 28),
-                      _buildFooter(),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    const bgColor = Color(0xFFFAF6F0);
+    const primaryTerracotta = Color(0xFF983D1B);
 
-  Widget _buildHeader() {
-    return Column(
-      children: [
-        // Logo
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF7F2EC),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE3DDD6)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.brown.withAlpha(25),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: bgColor,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: bgColor,
+        body: SafeArea(
           child: Center(
-            // Ganti dengan logo aslimu: assets/images/logo.png
-            // (daftarkan di pubspec.yaml). Kalau belum ada, tampil ikon.
-            child: Image.asset(
-              'assets/images/logo.png',
-              width: 34,
-              height: 34,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.auto_stories_rounded,
-                color: _primary,
-                size: 30,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Branding "Pagesy •"
-        Text.rich(
-          TextSpan(
-            text: 'Pagesy ',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: _primary,
-            ),
-            children: const [
-              TextSpan(
-                text: '•',
-                style: TextStyle(color: Color(0xFFD9481F)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-
-        // Judul
-        Text(
-          'Nyalakan Kembali\nSemangat Membacamu',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-            color: _dark,
-            height: 1.25,
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Subtitle
-        Text(
-          'Masuk ke akunmu untuk melanjutkan streak\nmembaca buku favoritmu',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 13,
-            color: const Color(0xFF5E5650),
-            height: 1.45,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFormCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white.withAlpha(235),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0xFFEFE8E1)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.brown.withAlpha(30),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _label('Email atau Nama Pengguna'),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              style: GoogleFonts.plusJakartaSans(fontSize: 14),
-              decoration: _inputDecoration(
-                hint: 'nama@email.com',
-                icon: Icons.mail_outline,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            _label('Kata Sandi'),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _passwordController,
-              obscureText: _obscurePassword,
-              style: GoogleFonts.plusJakartaSans(fontSize: 14),
-              decoration: _inputDecoration(
-                hint: '••••••••',
-                icon: Icons.lock_outline,
-                suffix: IconButton(
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: const Color(0xFF4A423D),
-                    size: 20,
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // Ingat saya & Lupa kata sandi
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: Checkbox(
-                        value: _rememberMe,
-                        activeColor: _primary,
-                        side: const BorderSide(color: Color(0xFF8A817A)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        onChanged: (v) =>
-                            setState(() => _rememberMe = v ?? false),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Ingat saya',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        color: const Color(0xFF4A423D),
-                      ),
-                    ),
-                  ],
-                ),
-                GestureDetector(
-                  onTap: () {
-                    // TODO: aksi Lupa Kata Sandi
-                  },
-                  child: Text(
-                    'Lupa Kata Sandi?',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            // Tombol masuk
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: () {
-                  // TODO: proses login
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Row(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      'Masuk ke Pagesy',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                    const SizedBox(height: 10),
+
+                    // Top Logo
+                    const PagesyLogoBox(showBrandText: true),
+                    const SizedBox(height: 18),
+
+                    // Headings
+                    const Text(
+                      'Nyalakan Kembali\nSemangat Membacamu',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF221A15),
+                        height: 1.25,
+                        letterSpacing: -0.3,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.arrow_forward, size: 18),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Masuk ke akunmu untuk melanjutkan streak\nmembaca buku favoritmu',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: Color(0xFF6E6057),
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+
+                    // White Card Container
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 26,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: const Color(0xFFF1EAE2),
+                          width: 1.2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x0C000000),
+                            blurRadius: 30,
+                            spreadRadius: 2,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Banner error umum
+                          if (_formError != null) ...[
+                            AuthErrorBanner(message: _formError!),
+                            const SizedBox(height: 16),
+                          ],
+
+                          AuthTextField(
+                            label: 'Email atau Nama Pengguna',
+                            hintText: 'nama@email.com',
+                            controller: _identifierController,
+                            keyboardType: TextInputType.text,
+                            onChanged: (_) => _clearFormError(),
+                            prefixIcon: const Icon(
+                              Icons.mail_outline_rounded,
+                              color: Color(0xFF8C7D73),
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+
+                          AuthTextField(
+                            label: 'Kata Sandi',
+                            hintText: '••••••••',
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            onChanged: (_) => _clearFormError(),
+                            prefixIcon: const Icon(
+                              Icons.lock_outline_rounded,
+                              color: Color(0xFF8C7D73),
+                              size: 20,
+                            ),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: const Color(0xFF8C7D73),
+                                size: 20,
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _obscurePassword = !_obscurePassword;
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // Forgot Password
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ForgotPasswordScreen(),
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Lupa Kata Sandi?',
+                                style: TextStyle(
+                                  color: primaryTerracotta,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+
+                          // Login Button
+                          SizedBox(
+                            height: 52,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: primaryTerracotta,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                shadowColor: const Color(0x33983D1B),
+                              ),
+                              onPressed: _loading ? null : _handleLogin,
+                              child: _loading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: const [
+                                        Text(
+                                          'Masuk ke Pagesy',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
+                                        SizedBox(width: 8),
+                                        Icon(Icons.arrow_forward_rounded,
+                                            size: 18),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+
+                    // Don't have an account
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'Belum punya akun Pagesy? ',
+                          style: TextStyle(
+                            color: Color(0xFF70635A),
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const RegisterScreen(),
+                              ),
+                            );
+                          },
+                          child: const Text(
+                            'Daftar sekarang',
+                            style: TextStyle(
+                              color: primaryTerracotta,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+
+                    // Subtle Footer Watermark
+                    Opacity(
+                      opacity: 0.65,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Image.asset(
+                            'assets/images/pagesy_icon.png',
+                            height: 14,
+                            color: const Color(0xFF9E8F84),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Pagesy • Ruang Tenang Para Pembaca',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF9E8F84),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                   ],
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFooter() {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Belum punya akun Pagesy? ',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                color: const Color(0xFF5E5650),
-              ),
-            ),
-            GestureDetector(
-              onTap: () {
-                // TODO: Navigator.pushNamed(context, '/register');
-              },
-              child: Text(
-                'Daftar sekarang',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: _primary,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'Pagesy • Ruang Tenang Para Pembaca',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 11,
-            color: const Color(0xFF9A918A),
           ),
         ),
-        const SizedBox(height: 16),
-      ],
+      ),
     );
   }
 }
