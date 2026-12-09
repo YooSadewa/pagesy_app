@@ -79,12 +79,13 @@ class FriendsService {
 
     Future<HeaderInfo> headerInfo() async {
     final me = await _client.query(QueryOptions(
-      document: gql('query { me { id name username } }'),
+      document: gql('query { me { id name username avatarPath } }'),
       fetchPolicy: FetchPolicy.noCache,
     ));
     final user = _unwrap(me, 'me') as Map;
     final id = user['id'].toString();
     final username = (user['username'] ?? user['name'] ?? '').toString();
+    final avatarPath = user['avatarPath'] as String?;
 
     var streak = 0;
     try {
@@ -104,7 +105,11 @@ class FriendsService {
       // streak gagal dimuat: tampilkan 0, header tetap tampil
     }
 
-    return HeaderInfo(username: username, streak: streak);
+    return HeaderInfo(
+      username: username,
+      streak: streak,
+      avatarPath: avatarPath,
+    );
   }
 
     Future<FriendProfile> friendProfile(String userId) async {

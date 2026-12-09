@@ -546,21 +546,6 @@ class _AccountSettingScreenState extends ConsumerState<AccountSettingScreen> {
             },
           ),
           const SizedBox(height: 14),
-          _buildLabel('Fokus & Target Baca'),
-          _buildTextField(
-            controller: _readingGoalC,
-            enabled: !_isBusy,
-            icon: Icons.flag_outlined,
-            validator: (v) {
-              final t = (v ?? '').trim();
-              String? clientErr;
-              if (t.length > 255) {
-                clientErr = 'Fokus & target baca maksimal 255 karakter';
-              }
-              return _resolveFieldError('readingGoal', clientErr);
-            },
-          ),
-          const SizedBox(height: 14),
           _buildLabel('Bio Singkat'),
           _buildTextField(
             controller: _bioC,
@@ -856,7 +841,7 @@ class _AccountSettingScreenState extends ConsumerState<AccountSettingScreen> {
   Widget _buildFooter() {
     return const Center(
       child: Text(
-        'Pagesy Mobile v2.4.1 • Ruang Tenang Membaca',
+        'Pagesy Mobile v1.0 • Ruang Tenang Membaca',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 11, color: AppColors.textMuted),
       ),

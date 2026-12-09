@@ -26,6 +26,12 @@ const String _getHomeDataQuery = r"""
       id
       name
     }
+    user_book {
+      id
+      isFavorite
+      status
+      currentPage
+    }
   }
 
   query GetHomeData {
@@ -34,6 +40,7 @@ const String _getHomeDataQuery = r"""
         id
         name
         username
+        avatarPath
       }
       streak {
         currentStreak

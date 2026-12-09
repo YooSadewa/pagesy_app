@@ -218,6 +218,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
         title: AppHeader(
           username: header.username,
           streakCount: header.streak,
+          avatarPath: header.avatarPath,
         ),
       ),
       body: SingleChildScrollView(

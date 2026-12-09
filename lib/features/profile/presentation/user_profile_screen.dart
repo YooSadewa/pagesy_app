@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_header.dart';
+import '../../books/data/book_model.dart';
+import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../books/presentation/pages/favorite_books_screen.dart';
 import '../../auth/data/auth_service.dart';
 import '../../profile/data/profile_repository.dart';
@@ -20,10 +23,23 @@ double _asDouble(dynamic v, [double fallback = 0]) =>
     v is num ? v.toDouble() : (double.tryParse('$v') ?? fallback);
 
 class ProfilePinnedBook {
+  final int? id;
   final String title;
   final String author;
   final String? coverUrl;
-  const ProfilePinnedBook(this.title, this.author, this.coverUrl);
+  const ProfilePinnedBook(this.title, this.author, this.coverUrl, {this.id});
+
+  static String? _resolveCoverUrl(dynamic raw) {
+    final value = raw?.toString().trim() ?? '';
+    if (value.isEmpty) return null;
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return value;
+    }
+    if (RegExp(r'^\d+$').hasMatch(value)) {
+      return 'https://covers.openlibrary.org/b/id/$value-M.jpg';
+    }
+    return null;
+  }
 
   factory ProfilePinnedBook.fromJson(Map<String, dynamic> json) {
     final nestedBook = json['book'] as Map<String, dynamic>?;
@@ -40,10 +56,18 @@ class ProfilePinnedBook {
           : '$firstAuthor';
     }
 
+    final rawId = source['id'] ?? json['id'];
+    final parsedId = rawId is num
+        ? rawId.toInt()
+        : int.tryParse(rawId?.toString() ?? '');
+
     return ProfilePinnedBook(
       '${source['title'] ?? 'Tanpa Judul'}',
       (authorName == null || authorName.isEmpty) ? 'Penulis' : authorName,
-      (source['coverUrl'] ?? source['cover_url']) as String?,
+      _resolveCoverUrl(
+        source['coverUrl'] ?? source['cover_url'] ?? source['cover_id'],
+      ),
+      id: (parsedId != null && parsedId > 0) ? parsedId : null,
     );
   }
 }
@@ -73,6 +97,8 @@ class ProfileMonthTrend {
 
 class ProfileData {
   final String name;
+  final String? username;
+  final String? bio;
   final String? avatarPath;
   final String joinedAt;
   final int currentStreak;
@@ -103,6 +129,8 @@ class ProfileData {
 
   const ProfileData({
     required this.name,
+    this.username,
+    this.bio,
     this.avatarPath,
     required this.joinedAt,
     required this.currentStreak,
@@ -146,8 +174,13 @@ class ProfileData {
         (user['avatarPath'] ?? user['avatar_path'] ?? json['avatarPath'])
             ?.toString();
 
+    final rawUsername = (user['username'] ?? json['username'])?.toString().trim();
+    final rawBio = (user['bio'] ?? json['bio'])?.toString().trim();
+
     return ProfileData(
       name: '${user['name'] ?? json['name'] ?? 'Pengguna'}',
+      username: (rawUsername == null || rawUsername.isEmpty) ? null : rawUsername,
+      bio: (rawBio == null || rawBio.isEmpty) ? null : rawBio,
       avatarPath: (rawAvatar == null || rawAvatar.trim().isEmpty)
           ? null
           : rawAvatar.trim(),
@@ -219,13 +252,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   static const bool _showYearlyGoalSection = true;
 
   bool _showDuration = true;
-  final ScrollController _booksController = ScrollController();
-
-  @override
-  void dispose() {
-    _booksController.dispose();
-    super.dispose();
-  }
 
   Future<void> _openFavorites() async {
     if (widget.onSeeAllFavorites != null) {
@@ -240,8 +266,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _openAccountSettings(String currentName) async {
-    final updated = await Navigator.of(context).push<AccountModel?>(
-      MaterialPageRoute<AccountModel?>(
+    final updated = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
         builder: (_) => AccountSettingScreen(initialName: currentName),
       ),
     );
@@ -255,6 +281,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(profileOverviewProvider(null));
+    final account = ref.watch(myAccountProvider).maybeWhen(
+      data: (a) => a,
+      orElse: () => null,
+    );
 
     return profileAsync.when(
       loading: () => const Scaffold(
@@ -278,8 +308,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 12),
                   ElevatedButton(
-                    onPressed: () =>
-                        ref.invalidate(profileOverviewProvider(null)),
+                    onPressed: () {
+                      ref.invalidate(profileOverviewProvider(null));
+                      ref.invalidate(myAccountProvider);
+                    },
                     child: const Text('Coba Lagi'),
                   ),
                 ],
@@ -289,17 +321,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.profile),
       ),
-      data: (data) => _buildScaffold(data),
+      data: (data) => _buildScaffold(data, account),
     );
   }
 
-  Widget _buildScaffold(ProfileData d) {
+  Widget _buildScaffold(ProfileData d, AccountModel? account) {
+    final displayName =
+        (account?.name.trim().isNotEmpty ?? false) ? account!.name : d.name;
+    final displayUsername =
+        (account?.username.trim().isNotEmpty ?? false)
+            ? account!.username
+            : ((d.username ?? '').trim().isNotEmpty ? d.username! : displayName);
+    final displayAvatar = account?.avatarPath ?? d.avatarPath;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(profileOverviewProvider(null));
+            ref.invalidate(myAccountProvider);
             await ref.read(profileOverviewProvider(null).future);
           },
           child: SingleChildScrollView(
@@ -312,11 +353,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 1. Header
-                _buildHeader(d.name, d.currentStreak, avatarPath: d.avatarPath),
+                AppHeader(
+                  username: displayUsername,
+                  streakCount: d.currentStreak,
+                  avatarPath: displayAvatar,
+                ),
                 const SizedBox(height: 16),
 
                 // 2. Kartu profil
-                _buildProfileCard(d),
+                _buildProfileCard(d, account),
                 const SizedBox(height: 16),
 
                 // 3. Streak, rekor, revival
@@ -355,28 +400,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.profile),
     );
-  }
-
-  static const List<String> _monthNames = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
-  String _formatJoined(String raw) {
-    if (raw.isEmpty) return '-';
-    final dt = DateTime.tryParse(raw);
-    if (dt == null) return raw;
-    return '${_monthNames[dt.month - 1]} ${dt.year}';
   }
 
   String _fmtInt(int n) => n.toString().replaceAllMapped(
@@ -458,115 +481,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  String? _buildAvatarUrl(String? avatarPath) {
-    if (avatarPath == null || avatarPath.trim().isEmpty) return null;
-    final trimmed = avatarPath.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-
-    final fileName = trimmed.split('/').last.trim();
-    if (fileName.isEmpty) return null;
-
-    return 'http://127.0.0.1:8000/media/avatars/$fileName';
-  }
-
   String _initialFor(String name) =>
       name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'P';
 
-  Widget _buildHeader(String userName, int streakCount, {String? avatarPath}) {
-    final firstName = userName.trim().isEmpty
-        ? 'Pengguna'
-        : userName.trim().split(RegExp(r'\s+')).first;
-    final avatarUrl = _buildAvatarUrl(avatarPath);
+  Widget _buildProfileCard(ProfileData d, AccountModel? account) {
+    final displayName =
+        (account?.name.trim().isNotEmpty ?? false) ? account!.name : d.name;
+    final avatarUrl =
+        AppHeader.resolveAvatarUrl(account?.avatarPath ?? d.avatarPath);
     final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
-
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor: const Color(0xFFEAD8CD),
-          backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
-          child: !hasAvatar
-              ? Text(
-                  _initialFor(userName),
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                )
-              : null,
-        ),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Pagesy',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              'Halo, $firstName',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.local_fire_department,
-                color: AppColors.primary,
-                size: 16,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$streakCount',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: AppColors.textPrimary,
-            size: 20,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildProfileCard(ProfileData d) {
-    final avatarUrl = _buildAvatarUrl(d.avatarPath);
-    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
+    final cleanUsername = (account?.username ?? d.username ?? '')
+        .trim()
+        .replaceFirst(RegExp(r'^@+'), '');
+    final bioText = (account?.bio ?? d.bio ?? '').trim();
 
     return Container(
       width: double.infinity,
@@ -575,66 +502,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(
-            width: 84,
-            height: 84,
-            child: Stack(
-              children: [
-                Container(
-                  width: 78,
-                  height: 78,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.border, width: 3),
-                  ),
-                  child: ClipOval(
-                    child: hasAvatar
-                        ? Image.network(
-                            avatarUrl,
-                            width: 78,
-                            height: 78,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Center(
-                              child: Text(
-                                _initialFor(d.name),
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ),
-                          )
-                        : Center(
-                            child: Text(
-                              _initialFor(d.name),
-                              style: const TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primary,
-                              ),
-                            ),
+          Container(
+            width: 78,
+            height: 78,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFFEAD8CD),
+              border: Border.all(color: AppColors.border, width: 3),
+            ),
+            child: ClipOval(
+              child: hasAvatar
+                  ? Image.network(
+                      avatarUrl,
+                      width: 78,
+                      height: 78,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Center(
+                        child: Text(
+                          _initialFor(displayName),
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
                           ),
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: _peach,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.background, width: 2),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: Text(
+                        _initialFor(displayName),
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.menu_book_rounded,
-                      size: 16,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
           const SizedBox(width: 14),
@@ -647,7 +550,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        d.name,
+                        displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -663,7 +566,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       message: 'Edit Profil',
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => _openAccountSettings(d.name),
+                        onTap: () => _openAccountSettings(displayName),
                         child: Container(
                           width: 32,
                           height: 32,
@@ -681,29 +584,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_outlined,
-                      size: 14,
+                if (cleanUsername.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '@$cleanUsername',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.primary,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        d.joinedAt.isEmpty
-                            ? 'Aktif membaca di Pagesy'
-                            : 'Baca terakhir ${_formatJoined(d.joinedAt)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Text(
+                  bioText.isNotEmpty ? bioText : 'Belum ada bio.',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    fontStyle:
+                        bioText.isEmpty ? FontStyle.italic : FontStyle.normal,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -797,6 +702,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Widget _buildPinnedBooks(List<ProfilePinnedBook> books) {
+    final displayBooks = books.take(3).toList();
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -806,7 +713,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           _buildSectionHeader(
             Icons.push_pin,
-            'Buku Favorit Tersemat (${books.length}/3)',
+            'Buku Favorit Tersemat (${displayBooks.length}/3)',
             trailing: GestureDetector(
               onTap: _openFavorites,
               child: const Text(
@@ -820,7 +727,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          if (books.isEmpty)
+          if (displayBooks.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Center(
@@ -834,74 +741,151 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             )
           else
-            SizedBox(
-              height: 214,
-              child: Scrollbar(
-                controller: _booksController,
-                thumbVisibility: true,
-                child: ListView.separated(
-                  controller: _booksController,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(bottom: 16),
-                  itemCount: books.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => _buildPinnedBookItem(books[i]),
-                ),
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: i < displayBooks.length
+                        ? _buildPinnedBookItem(displayBooks[i])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
             ),
         ],
       ),
     );
   }
 
+  Future<void> _openPinnedBookDetail(ProfilePinnedBook book) async {
+    final bookId = book.id;
+    if (bookId == null || bookId <= 0) return;
+
+    await Navigator.of(context).push<BookModel>(
+      MaterialPageRoute(
+        builder: (_) => BookDetailScreen(
+          bookId: bookId,
+          title: book.title,
+          author: book.author,
+          coverUrl: book.coverUrl,
+        ),
+      ),
+    );
+
+    if (mounted) {
+      ref.invalidate(profileOverviewProvider(null));
+    }
+  }
+
   Widget _buildPinnedBookItem(ProfilePinnedBook book) {
-    return SizedBox(
-      width: 104,
-      child: Column(
-        children: [
-          Stack(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 104,
-                  height: 140,
-                  color: _placeholder,
-                  child: book.coverUrl == null
-                      ? null
-                      : Image.network(
-                          book.coverUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                ),
+    final coverUrl = book.coverUrl;
+    final hasCover = coverUrl != null && coverUrl.isNotEmpty;
+    final canOpen = book.id != null && book.id! > 0;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: canOpen ? () => _openPinnedBookDetail(book) : null,
+        child: Column(
+          children: [
+            AspectRatio(
+              aspectRatio: 104 / 140,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      color: _placeholder,
+                      child: hasCover
+                          ? Image.network(
+                              coverUrl,
+                              width: double.infinity,
+                              height: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  _buildPinnedBookFallback(book.title),
+                            )
+                          : _buildPinnedBookFallback(book.title),
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBackground.withAlpha(230),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.push_pin,
+                        size: 14,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const Positioned(
-                top: 6,
-                right: 6,
-                child: Icon(Icons.push_pin, size: 18, color: AppColors.primary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            book.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-              color: AppColors.textPrimary,
             ),
+            const SizedBox(height: 8),
+            Text(
+              book.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            Text(
+              book.author,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPinnedBookFallback(String title) {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      padding: const EdgeInsets.fromLTRB(10, 32, 10, 10),
+      decoration: const BoxDecoration(
+        color: _placeholder,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.menu_book_rounded,
+            size: 26,
+            color: AppColors.textSecondary,
           ),
+          const SizedBox(height: 6),
           Text(
-            book.author,
-            maxLines: 1,
+            title,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 10.5,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
             ),
           ),

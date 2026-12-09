@@ -86,10 +86,15 @@ class FriendSuggestion {
 }
 
 class HeaderInfo {
-  const HeaderInfo({required this.username, required this.streak});
+  const HeaderInfo({
+    required this.username,
+    required this.streak,
+    this.avatarPath,
+  });
 
   final String username;
   final int streak;
+  final String? avatarPath;
 }
 
 class FriendBook {

@@ -125,6 +125,8 @@ class ProfileRepository {
         'myAccount': account,
         'user': {
           'name': account['name'],
+          'username': account['username'],
+          'bio': account['bio'],
           'avatarPath': account['avatarPath'],
           'joinedAt': overview['streak']?['lastReadDate'] ?? '',
         },

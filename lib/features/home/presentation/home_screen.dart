@@ -7,17 +7,26 @@ import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
 import '../../books/data/book_model.dart';
+import '../../books/data/book_repository.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../books/presentation/pages/recommendation_books_screen.dart';
 import '../../reading_session/data/reading_session_manager.dart';
 import '../../reading_session/presentation/reading_session_screen.dart';
 import '../data/home_service.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final Map<int, bool> _bookmarkedOverrides = <int, bool>{};
+  final Set<int> _togglingBookmarkIds = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
     final homeAsync = ref.watch(homeDataProvider);
 
     return homeAsync.when(
@@ -63,6 +72,7 @@ class HomeScreen extends ConsumerWidget {
     final trendBooks = data['trendRecommendations'] as List? ?? [];
 
     final String username = user['username'] ?? '';
+    final String? avatarPath = user['avatarPath'] as String?;
     final int currentStreak = streak?['currentStreak'] ?? 0;
     final int revivalQuota = streak?['revivalQuotaRemaining'] ?? 0;
 
@@ -77,7 +87,11 @@ class HomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 1. Header
-              AppHeader(username: username, streakCount: currentStreak),
+              AppHeader(
+                username: username,
+                streakCount: currentStreak,
+                avatarPath: avatarPath,
+              ),
               const SizedBox(height: 16),
 
               // 2. Reading Streak Card
@@ -135,7 +149,7 @@ class HomeScreen extends ConsumerWidget {
     BookModel book, {
     int? currentPage,
   }) {
-    Navigator.push(
+    Navigator.push<BookModel>(
       context,
       MaterialPageRoute(
         builder: (context) => BookDetailScreen(
@@ -143,9 +157,80 @@ class HomeScreen extends ConsumerWidget {
           bookId: book.id > 0 ? book.id : null,
           workKey: book.bookApiKey.isNotEmpty ? book.bookApiKey : null,
           currentPage: currentPage ?? book.userBook?.currentPage,
+          onBookUpdated: (updatedBook) {
+            if (!mounted || updatedBook.id <= 0 || updatedBook.userBook == null) {
+              return;
+            }
+            setState(() {
+              _bookmarkedOverrides[updatedBook.id] =
+                  updatedBook.userBook!.isFavorite;
+            });
+          },
         ),
       ),
     );
+  }
+
+  Future<void> _toggleBookmark(int bookId, bool baseFavorite) async {
+    if (bookId <= 0 || _togglingBookmarkIds.contains(bookId)) {
+      return;
+    }
+
+    final currentSaved = _bookmarkedOverrides[bookId] ?? baseFavorite;
+    final nextSaved = !currentSaved;
+
+    setState(() {
+      _togglingBookmarkIds.add(bookId);
+      _bookmarkedOverrides[bookId] = nextSaved;
+    });
+
+    try {
+      final savedFavorite = await ref
+          .read(bookRepositoryProvider)
+          .setBookFavorite(bookId: bookId, isFavorite: nextSaved);
+
+      if (!mounted) return;
+
+      setState(() {
+        _togglingBookmarkIds.remove(bookId);
+        _bookmarkedOverrides[bookId] = savedFavorite;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedFavorite
+                ? 'Buku disimpan ke favorit'
+                : 'Buku dihapus dari favorit',
+          ),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    } on BookRepositoryException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _togglingBookmarkIds.remove(bookId);
+        _bookmarkedOverrides[bookId] = currentSaved;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _togglingBookmarkIds.remove(bookId);
+        _bookmarkedOverrides[bookId] = currentSaved;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memperbarui favorit. Coba lagi.'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _openBookDetailFromMap(
@@ -683,24 +768,37 @@ class HomeScreen extends ConsumerWidget {
   }
 
   Widget _buildRecommendationItem(BuildContext context, dynamic bookData) {
-    final authors = bookData['authors'] as List?;
+    final bookMap = Map<String, dynamic>.from(bookData as Map);
+    final rawId = bookMap['id'];
+    final int bookId = rawId is num
+        ? rawId.toInt()
+        : (int.tryParse(rawId?.toString() ?? '') ?? 0);
+    final userBook = bookMap['user_book'] as Map?;
+    final bool baseFavorite = userBook?['isFavorite'] == true;
+    final bool isBookmarked =
+        _bookmarkedOverrides[bookId] ?? baseFavorite;
+    final bool isToggling = _togglingBookmarkIds.contains(bookId);
+
+    final authors = bookMap['authors'] as List?;
     final String authorName = authors?.isNotEmpty == true
         ? authors![0]['author_name']
         : '-';
-    final pageCount = bookData['page_count'];
+    final pageCount = bookMap['page_count'];
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _openBookDetailFromMap(
-        context,
-        Map<String, dynamic>.from(bookData as Map),
-      ),
+      onTap: () => _openBookDetailFromMap(context, bookMap),
       child: _buildBookCardItem(
-        title: bookData['title'] ?? '-',
+        title: bookMap['title'] ?? '-',
         author: authorName,
         pages: pageCount != null ? '$pageCount Hal' : '-',
-        coverUrl: bookData['cover_url'],
-        rating: (bookData['book_rate'] as num?)?.toDouble(),
+        coverUrl: bookMap['cover_url'],
+        rating: (bookMap['book_rate'] as num?)?.toDouble(),
+        isBookmarked: isBookmarked,
+        isTogglingBookmark: isToggling,
+        onToggleBookmark: bookId > 0
+            ? () => _toggleBookmark(bookId, baseFavorite)
+            : null,
       ),
     );
   }
@@ -711,6 +809,9 @@ class HomeScreen extends ConsumerWidget {
     required String pages,
     String? coverUrl,
     double? rating,
+    bool isBookmarked = false,
+    bool isTogglingBookmark = false,
+    VoidCallback? onToggleBookmark,
   }) {
     return Container(
       padding: const EdgeInsets.all(10),
@@ -727,14 +828,43 @@ class HomeScreen extends ConsumerWidget {
             child: SizedBox(
               height: 140,
               width: double.infinity,
-              child: coverUrl == null
-                  ? Container(color: const Color(0xFFE8E3DD))
-                  : Image.network(
-                      coverUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          Container(color: const Color(0xFFE8E3DD)),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  coverUrl == null
+                      ? Container(color: const Color(0xFFE8E3DD))
+                      : Image.network(
+                          coverUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              Container(color: const Color(0xFFE8E3DD)),
+                        ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      shape: const CircleBorder(
+                        side: BorderSide(color: AppColors.border),
+                      ),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: isTogglingBookmark ? null : onToggleBookmark,
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            isBookmarked
+                                ? Icons.bookmark
+                                : Icons.bookmark_border,
+                            size: 16,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
                     ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 10),

@@ -6,26 +6,60 @@ class AppHeader extends StatelessWidget {
     super.key,
     required this.username,
     required this.streakCount,
+    this.avatarPath,
   });
 
   final String username;
   final int streakCount;
+  final String? avatarPath;
+
+  static String? resolveAvatarUrl(String? avatarPath) {
+    if (avatarPath == null || avatarPath.trim().isEmpty) return null;
+    final trimmed = avatarPath.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+
+    final fileName = trimmed.split('/').last.trim();
+    if (fileName.isEmpty) return null;
+
+    return 'http://127.0.0.1:8000/media/avatars/$fileName';
+  }
+
+  Widget _buildInitial() {
+    return Center(
+      child: Text(
+        username.trim().isNotEmpty ? username.trim()[0].toUpperCase() : '?',
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontWeight: FontWeight.bold,
+          fontSize: 18,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final avatarUrl = resolveAvatarUrl(avatarPath);
+    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
+
     return Row(
       children: [
         CircleAvatar(
           radius: 20,
           backgroundColor: const Color(0xFFEAD8CD),
-          child: Text(
-            username.isNotEmpty ? username[0].toUpperCase() : '?',
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
+          child: hasAvatar
+              ? ClipOval(
+                  child: Image.network(
+                    avatarUrl,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _buildInitial(),
+                  ),
+                )
+              : _buildInitial(),
         ),
         const SizedBox(width: 12),
         Expanded(

@@ -901,8 +901,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 : () => _toggleFavorite(book),
                             child: Icon(
                               isFavorite
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
+                                  ? Icons.bookmark
+                                  : Icons.bookmark_border,
                               color: isFavorite
                                   ? AppColors.primary
                                   : AppColors.textMuted,
