@@ -1,0 +1,122 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:graphql_flutter/graphql_flutter.dart' show GraphQLClient;
+
+import '../../../core/network/graphql_client.dart';
+import 'reading_session_models.dart';
+
+const _timezone = 'Asia/Jakarta';
+
+const _sessionFields = r'''
+  id
+  session_state
+  start_page
+  end_page
+  elapsed_seconds
+  pages_read
+  minutes_per_page
+  book { id title cover_url page_count authors { author_name } }
+''';
+
+const _tierFields = r'''
+  today_duration_seconds
+  streak_threshold_seconds
+  is_streak_safe
+  current_tier
+  next_tier
+  seconds_to_next_tier
+  progress_percentage
+''';
+
+const _activePayload = 'session { $_sessionFields } tier_progress { $_tierFields }';
+
+const _summaryPayload = '''
+  session { $_sessionFields }
+  user_name
+  duration_minutes
+  pages_read
+  minutes_per_page
+  suggested_end_page
+  book_completed
+  streak { currentStreak longestStreak }
+  tier_progress { $_tierFields }
+''';
+
+class ReadingSessionRepository {
+  final GraphQLClient _client;
+
+  ReadingSessionRepository(this._client);
+
+  Future<ActiveReadingSessionPayload> fetchActive() async {
+    final data = await runGraphQL(
+      _client,
+      'query(\$tz: String) { activeReadingSession(timezone: \$tz) { $_activePayload } }',
+      variables: {'tz': _timezone},
+    );
+    return ActiveReadingSessionPayload.fromJson(data['activeReadingSession']);
+  }
+
+  Future<ActiveReadingSessionPayload> start(String bookId) =>
+      _activeMutation('startReadingSession', 'book_id', bookId);
+
+  Future<ActiveReadingSessionPayload> pause(String sessionId) =>
+      _activeMutation('pauseReadingSession', 'session_id', sessionId);
+
+  Future<ActiveReadingSessionPayload> resume(String sessionId) =>
+      _activeMutation('resumeReadingSession', 'session_id', sessionId);
+
+  Future<ReadingSessionSummary> fetchSummary(String sessionId) async {
+    final data = await runGraphQL(
+      _client,
+      'query(\$id: ID!, \$tz: String) { readingSessionSummary(session_id: \$id, timezone: \$tz) { $_summaryPayload } }',
+      variables: {'id': sessionId, 'tz': _timezone},
+    );
+    return ReadingSessionSummary.fromJson(data['readingSessionSummary']);
+  }
+
+  Future<ReadingSessionSummary> finish(String sessionId) async {
+    final data = await runGraphQL(
+      _client,
+      'mutation(\$id: ID!, \$tz: String) { finishReadingSession(session_id: \$id, timezone: \$tz) { $_summaryPayload } }',
+      variables: {'id': sessionId, 'tz': _timezone},
+      isMutation: true,
+    );
+    return ReadingSessionSummary.fromJson(data['finishReadingSession']);
+  }
+
+  Future<ReadingSessionSummary> complete(String sessionId, int endPage) async {
+    final data = await runGraphQL(
+      _client,
+      'mutation(\$id: ID!, \$page: Int!, \$tz: String) { completeReadingSession(session_id: \$id, end_page: \$page, timezone: \$tz) { $_summaryPayload } }',
+      variables: {'id': sessionId, 'page': endPage, 'tz': _timezone},
+      isMutation: true,
+    );
+    return ReadingSessionSummary.fromJson(data['completeReadingSession']);
+  }
+
+  Future<void> cancel(String sessionId) async {
+    await runGraphQL(
+      _client,
+      r'mutation($id: ID!) { cancelReadingSession(session_id: $id) { message } }',
+      variables: {'id': sessionId},
+      isMutation: true,
+    );
+  }
+
+  Future<ActiveReadingSessionPayload> _activeMutation(
+    String field,
+    String argName,
+    String id,
+  ) async {
+    final data = await runGraphQL(
+      _client,
+      'mutation(\$id: ID!, \$tz: String) { $field($argName: \$id, timezone: \$tz) { $_activePayload } }',
+      variables: {'id': id, 'tz': _timezone},
+      isMutation: true,
+    );
+    return ActiveReadingSessionPayload.fromJson(data[field]);
+  }
+}
+
+final readingSessionRepositoryProvider = Provider<ReadingSessionRepository>(
+  (ref) => ReadingSessionRepository(ref.watch(graphQLRawClientProvider)),
+);

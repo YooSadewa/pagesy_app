@@ -1,23 +1,80 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../core/error/app_exception.dart';
+import '../../home/presentation/home_screen.dart';
+import '../data/reading_session_manager.dart';
+import '../data/reading_session_models.dart';
+import '../data/reading_session_repository.dart';
 
-class ReadingSummaryScreen extends StatefulWidget {
-  const ReadingSummaryScreen({super.key});
+class ReadingSummaryScreen extends ConsumerStatefulWidget {
+  final ReadingSessionSummary summary;
+
+  const ReadingSummaryScreen({super.key, required this.summary});
 
   @override
-  State<ReadingSummaryScreen> createState() => _ReadingSummaryScreenState();
+  ConsumerState<ReadingSummaryScreen> createState() =>
+      _ReadingSummaryScreenState();
 }
 
-class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
-  final TextEditingController _pageController = TextEditingController(
-    text: '142',
+class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
+  late final TextEditingController _pageController = TextEditingController(
+    text: widget.summary.suggestedEndPage.toString(),
   );
+  bool _saving = false;
+
+  ReadingSession get _session => widget.summary.session;
+
+  int get _endPage =>
+      int.tryParse(_pageController.text.trim()) ?? _session.startPage;
+
+  int get _pagesRead =>
+      (_endPage - _session.startPage).clamp(0, 1 << 30).toInt();
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    final endPage = int.tryParse(_pageController.text.trim());
+    if (endPage == null) {
+      _showMessage('Isi halaman terakhir dengan angka.');
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final result = await ref
+          .read(readingSessionRepositoryProvider)
+          .complete(_session.id, endPage);
+      ReadingSessionManager.instance.syncFromSummary(result);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } on AppException catch (e) {
+      _showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -180,8 +237,8 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
           const SizedBox(height: 16),
 
           // Title
-          const Text(
-            'Kerja Membaca yang\nHebat, Bima!',
+          Text(
+            'Kerja Membaca yang\nHebat, ${widget.summary.userName.split(' ').first}!',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 22,
@@ -215,25 +272,33 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: const [
-                Icon(Icons.menu_book, size: 14, color: AppColors.primary),
-                SizedBox(width: 6),
-                Text(
-                  'Filosofi Teras',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+              children: [
+                const Icon(Icons.menu_book, size: 14, color: AppColors.primary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    _session.bookTitle,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
-                SizedBox(width: 4),
-                Text(
-                  '•  H. Manampiring',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
+                if (_session.bookAuthor.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      '•  ${_session.bookAuthor}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -276,7 +341,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.timer_outlined,
                 label: 'Durasi',
-                value: '35',
+                value: '${widget.summary.durationMinutes}',
                 unit: 'Mnt',
               ),
             ),
@@ -285,7 +350,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.menu_book_outlined,
                 label: 'Halaman',
-                value: '18',
+                value: '$_pagesRead',
                 unit: 'Hal',
               ),
             ),
@@ -294,7 +359,10 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.speed_rounded,
                 label: 'Kecepatan',
-                value: '1.9',
+                value: _pagesRead == 0
+                    ? '-'
+                    : (_session.elapsedSeconds / 60 / _pagesRead)
+                          .toStringAsFixed(1),
                 unit: 'm/hal',
               ),
             ),
@@ -312,33 +380,33 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
             border: Border.all(color: AppColors.border),
           ),
           child: Row(
-            children: const [
-              Icon(
+            children: [
+              const Icon(
                 Icons.sync_alt_rounded,
                 size: 14,
                 color: AppColors.textSecondary,
               ),
-              SizedBox(width: 8),
-              Text(
+              const SizedBox(width: 8),
+              const Text(
                 'Progres Halaman',
                 style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
               ),
-              Spacer(),
+              const Spacer(),
               Text(
-                'Hal 124 ',
-                style: TextStyle(
+                'Hal ${_session.startPage} ',
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
               ),
-              Text(
+              const Text(
                 'menuju ',
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted),
               ),
               Text(
-                'Hal 142',
-                style: TextStyle(
+                'Hal $_endPage',
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
@@ -515,10 +583,7 @@ class _ReadingSummaryScreenState extends State<ReadingSummaryScreen> {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: () {
-          // Navigasi kembali ke Beranda
-          Navigator.pop(context);
-        },
+        onPressed: _saving ? null : _save,
         icon: const Icon(Icons.check_circle, size: 18, color: Colors.white),
         label: const Text(
           'Simpan & Kembali ke Beranda',

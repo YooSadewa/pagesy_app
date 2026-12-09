@@ -1,46 +1,200 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/error/app_exception.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
-
 import '../../../../core/constants/app_colors.dart';
+import '../data/reading_session_models.dart';
+import '../data/reading_session_repository.dart';
+import 'reading_summary_screen.dart';
 
-class SessionScreen extends StatefulWidget {
-  const SessionScreen({super.key});
+class SessionScreen extends ConsumerStatefulWidget {
+  /// Jika diisi dan belum ada sesi terbuka, sesi baru dimulai untuk buku ini.
+  final String? bookId;
+
+  const SessionScreen({super.key, this.bookId});
 
   @override
-  State<SessionScreen> createState() => _SessionScreenState();
+  ConsumerState<SessionScreen> createState() => _SessionScreenState();
 }
 
-class _SessionScreenState extends State<SessionScreen> {
+class _SessionScreenState extends ConsumerState<SessionScreen> {
+  ActiveReadingSessionPayload? _payload;
+  String? _error;
+  bool _loading = true;
+  bool _busy = false;
+  Timer? _ticker;
+
+  ReadingSessionRepository get _repo =>
+      ref.read(readingSessionRepositoryProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_payload?.session?.state == ReadingSessionState.active) {
+        setState(() {});
+      }
+    });
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      var payload = await _repo.fetchActive();
+      final existing = payload.session;
+
+      if (existing == null && widget.bookId != null) {
+        payload = await _repo.start(widget.bookId!);
+      } else if (existing != null &&
+          widget.bookId != null &&
+          existing.bookId != widget.bookId) {
+        _showMessage(
+          'Kamu masih punya sesi "${existing.bookTitle}". Selesaikan atau batalkan dulu.',
+        );
+      }
+
+      if (payload.session?.state == ReadingSessionState.pendingSummary) {
+        final summary = await _repo.fetchSummary(payload.session!.id);
+        _openSummary(summary);
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _payload = payload;
+        _loading = false;
+      });
+    } on AppException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _runAction(Future<void> Function(ReadingSession) action) async {
+    final session = _payload?.session;
+    if (session == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await action(session);
+    } on AppException catch (e) {
+      _showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _togglePause() => _runAction((session) async {
+    final payload = session.state == ReadingSessionState.paused
+        ? await _repo.resume(session.id)
+        : await _repo.pause(session.id);
+    if (mounted) setState(() => _payload = payload);
+  });
+
+  void _finish() => _runAction((session) async {
+    final summary = await _repo.finish(session.id);
+    _openSummary(summary);
+  });
+
+  void _cancel() => _runAction((session) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Batalkan sesi?'),
+        content: const Text('Waktu membaca pada sesi ini tidak akan disimpan.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Tidak'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Batalkan Sesi'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _repo.cancel(session.id);
+    await _load();
+  });
+
+  void _openSummary(ReadingSessionSummary summary) {
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ReadingSummaryScreen(summary: summary),
+      ),
+    );
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final session = _payload?.session;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Header Top Bar
-              _buildHeader(context),
-              const SizedBox(height: 16),
-
-              // 2. Active Book Card
-              _buildActiveBookCard(),
-              const SizedBox(height: 16),
-
-              // 3. Stopwatch & Progress Card
-              _buildStopwatchCard(),
-              const SizedBox(height: 20),
-
-              // 4. Action Buttons (Jeda & Selesai Membaca)
-              _buildActionButtons(),
-              const SizedBox(height: 20),
-            ],
-          ),
-        ),
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+            ? _buildMessage(_error!, actionLabel: 'Coba Lagi', onAction: _load)
+            : session == null
+            ? _buildMessage(
+                'Belum ada sesi membaca aktif.\nPilih buku lalu tekan "Mulai Membaca".',
+              )
+            : SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 12.0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeader(context, session),
+                    const SizedBox(height: 16),
+                    _buildActiveBookCard(session),
+                    const SizedBox(height: 16),
+                    _buildStopwatchCard(session, _payload!.tierProgress),
+                    const SizedBox(height: 20),
+                    _buildActionButtons(session),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        onPressed: _busy ? null : _cancel,
+                        child: const Text(
+                          'Batalkan Sesi',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
       ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.session),
     );
@@ -48,11 +202,40 @@ class _SessionScreenState extends State<SessionScreen> {
 
   // --- WIDGET BUILDERS ---
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildMessage(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+            if (actionLabel != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(onPressed: onAction, child: Text(actionLabel)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, ReadingSession session) {
+    final isPaused = session.state == ReadingSessionState.paused;
+    final color = isPaused ? AppColors.primary : AppColors.streakGreen;
+
     return Row(
       children: [
         GestureDetector(
-          onTap: () => Navigator.pop(context),
+          onTap: () => Navigator.maybePop(context),
           child: const Icon(
             Icons.arrow_back,
             color: AppColors.textPrimary,
@@ -63,14 +246,14 @@ class _SessionScreenState extends State<SessionScreen> {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text(
+            children: [
+              const Text(
                 'Membaca Sekarang',
                 style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
               ),
               Text(
-                'Bumi Manusia',
-                style: TextStyle(
+                session.bookTitle,
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
@@ -84,19 +267,19 @@ class _SessionScreenState extends State<SessionScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: AppColors.streakGreenBg,
+            color: isPaused ? AppColors.tagOrangeBg : AppColors.streakGreenBg,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
-            children: const [
-              Icon(Icons.circle, size: 8, color: AppColors.streakGreen),
-              SizedBox(width: 6),
+            children: [
+              Icon(Icons.circle, size: 8, color: color),
+              const SizedBox(width: 6),
               Text(
-                'Sesi Aktif',
+                isPaused ? 'Sesi Dijeda' : 'Sesi Aktif',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.streakGreen,
+                  color: color,
                 ),
               ),
             ],
@@ -106,7 +289,9 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 
-  Widget _buildActiveBookCard() {
+  Widget _buildActiveBookCard(ReadingSession session) {
+    final coverUrl = session.coverUrl;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -117,12 +302,19 @@ class _SessionScreenState extends State<SessionScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 55,
-            height: 75,
-            decoration: BoxDecoration(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: 55,
+              height: 75,
               color: const Color(0xFFE5E0DA),
-              borderRadius: BorderRadius.circular(8),
+              child: coverUrl == null || coverUrl.isEmpty
+                  ? null
+                  : Image.network(
+                      coverUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox(),
+                    ),
             ),
           ),
           const SizedBox(width: 14),
@@ -150,22 +342,23 @@ class _SessionScreenState extends State<SessionScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Bumi Manusia',
-                  style: TextStyle(
+                Text(
+                  session.bookTitle,
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                     fontFamily: 'Serif',
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const Text(
-                  'Pramoedya Ananta Toer',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
+                if (session.bookAuthor.isNotEmpty)
+                  Text(
+                    session.bookAuthor,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -176,9 +369,9 @@ class _SessionScreenState extends State<SessionScreen> {
                     color: AppColors.tagOrangeBg,
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: const Text(
-                    '📖 Mulai dari hal. 184',
-                    style: TextStyle(
+                  child: Text(
+                    '📖 Mulai dari hal. ${session.startPage}',
+                    style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: AppColors.primary,
@@ -193,7 +386,13 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 
-  Widget _buildStopwatchCard() {
+  Widget _buildStopwatchCard(
+    ReadingSession session,
+    ReadingTierProgress tier,
+  ) {
+    final isPaused = session.state == ReadingSessionState.paused;
+    final nextTier = tier.nextTier;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -207,7 +406,6 @@ class _SessionScreenState extends State<SessionScreen> {
       ),
       child: Column(
         children: [
-          // Background status badge
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
@@ -216,16 +414,20 @@ class _SessionScreenState extends State<SessionScreen> {
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: const [
+              children: [
                 Icon(
-                  Icons.hourglass_bottom_rounded,
+                  isPaused
+                      ? Icons.pause_circle_outline
+                      : Icons.hourglass_bottom_rounded,
                   size: 12,
                   color: AppColors.primary,
                 ),
-                SizedBox(width: 6),
+                const SizedBox(width: 6),
                 Text(
-                  'Stopwatch berjalan di background',
-                  style: TextStyle(
+                  isPaused
+                      ? 'Stopwatch dijeda'
+                      : 'Stopwatch berjalan di background',
+                  style: const TextStyle(
                     fontSize: 10,
                     color: AppColors.textSecondary,
                   ),
@@ -234,11 +436,9 @@ class _SessionScreenState extends State<SessionScreen> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // Timer Big Text
-          const Text(
-            '00:42:17',
-            style: TextStyle(
+          Text(
+            _formatClock(session.liveElapsedSeconds),
+            style: const TextStyle(
               fontSize: 42,
               fontWeight: FontWeight.bold,
               letterSpacing: 2,
@@ -247,13 +447,13 @@ class _SessionScreenState extends State<SessionScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Tier Perunggu Terbuka • Menuju Target Harian',
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+          Text(
+            nextTier == null
+                ? '${tier.currentTier.label} • Target harian tercapai'
+                : '${tier.currentTier.label} • Menuju ${nextTier.label}',
+            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 20),
-
-          // Inner Container Progress (Diperbaiki agar aman dari overflow)
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -268,17 +468,23 @@ class _SessionScreenState extends State<SessionScreen> {
                   children: [
                     Expanded(
                       child: Row(
-                        children: const [
+                        children: [
                           Icon(
-                            Icons.check_circle,
+                            tier.isStreakSafe
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
                             size: 13,
-                            color: AppColors.streakGreen,
+                            color: tier.isStreakSafe
+                                ? AppColors.streakGreen
+                                : AppColors.textMuted,
                           ),
-                          SizedBox(width: 4),
+                          const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              'Streak Aman (Tier Perunggu)',
-                              style: TextStyle(
+                              tier.isStreakSafe
+                                  ? 'Streak Aman (${tier.currentTier.label})'
+                                  : 'Streak Belum Aman',
+                              style: const TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
@@ -289,36 +495,38 @@ class _SessionScreenState extends State<SessionScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(
-                          Icons.timer_outlined,
-                          size: 12,
-                          color: AppColors.primary,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          '9m 16s ke Tier Perak',
-                          style: TextStyle(
-                            fontSize: 10,
+                    if (nextTier != null) ...[
+                      const SizedBox(width: 4),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.timer_outlined,
+                            size: 12,
                             color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
                           ),
-                        ),
-                      ],
-                    ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_formatShort(tier.secondsToNextTier)} ke ${nextTier.label}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 10),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: const LinearProgressIndicator(
-                    value: 0.75,
+                  child: LinearProgressIndicator(
+                    value: (tier.progressPercentage / 100).clamp(0.0, 1.0),
                     minHeight: 6,
-                    backgroundColor: Color(0xFFEFE8E1),
-                    valueColor: AlwaysStoppedAnimation<Color>(
+                    backgroundColor: const Color(0xFFEFE8E1),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
                       AppColors.streakGreen,
                     ),
                   ),
@@ -331,11 +539,12 @@ class _SessionScreenState extends State<SessionScreen> {
                     color: AppColors.streakGreenBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
-                      '10m 🔥\nStreak Aman',
+                      '${tier.streakThresholdSeconds ~/ 60}m 🔥\n'
+                      '${tier.isStreakSafe ? 'Streak Aman' : 'Target Streak Harian'}',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: AppColors.streakGreen,
@@ -352,22 +561,23 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 
-  Widget _buildActionButtons() {
+  Widget _buildActionButtons(ReadingSession session) {
+    final isPaused = session.state == ReadingSessionState.paused;
+
     return Row(
       children: [
-        // Jeda Button
         Expanded(
           flex: 1,
           child: OutlinedButton.icon(
-            onPressed: () {},
-            icon: const Icon(
-              Icons.pause_rounded,
+            onPressed: _busy ? null : _togglePause,
+            icon: Icon(
+              isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
               size: 16,
               color: AppColors.textPrimary,
             ),
-            label: const Text(
-              'Jeda',
-              style: TextStyle(
+            label: Text(
+              isPaused ? 'Lanjut' : 'Jeda',
+              style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 color: AppColors.textPrimary,
               ),
@@ -383,11 +593,10 @@ class _SessionScreenState extends State<SessionScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        // Selesai Membaca Button
         Expanded(
           flex: 2,
           child: ElevatedButton.icon(
-            onPressed: () {},
+            onPressed: _busy ? null : _finish,
             icon: const Icon(
               Icons.check_circle_outline,
               size: 18,
@@ -414,3 +623,14 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 }
+
+String _formatClock(int totalSeconds) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final h = totalSeconds ~/ 3600;
+  final m = (totalSeconds % 3600) ~/ 60;
+  final s = totalSeconds % 60;
+  return '${two(h)}:${two(m)}:${two(s)}';
+}
+
+String _formatShort(int totalSeconds) =>
+    '${totalSeconds ~/ 60}m ${totalSeconds % 60}s';

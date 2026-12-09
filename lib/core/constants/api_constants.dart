@@ -7,6 +7,15 @@ class ApiConstants {
     defaultValue: 'http://10.0.2.2:8000/api',
   );
 
+  // Simulator iOS/desktop: 127.0.0.1. Emulator Android: --dart-define=GRAPHQL_URL=http://10.0.2.2:8000/pagesy
+  static const graphqlUrl = String.fromEnvironment(
+    'GRAPHQL_URL',
+    defaultValue: 'http://127.0.0.1:8000/pagesy',
+  );
+
+  // Sementara sebelum fitur login: --dart-define=DEV_TOKEN=<sanctum token>
+  static const devToken = String.fromEnvironment('DEV_TOKEN');
+
   static const connectTimeout = Duration(seconds: 10);
   static const receiveTimeout = Duration(seconds: 15);
 }
