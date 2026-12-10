@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
+import 'terms/terms_screen.dart';
 import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
@@ -22,14 +24,32 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
-  bool _agreeTerms = true;
+  bool _agreeTerms = false;
   bool _loading = false;
+
+  final _termsTap = TapGestureRecognizer();
+  final _privacyTap = TapGestureRecognizer();
 
   Map<String, String> _errors = {}; // error per field
   String? _formError; // error umum (banner)
 
   @override
+  void initState() {
+    super.initState();
+    _termsTap.onTap = () => _openTerms(TermsContent.terms);
+    _privacyTap.onTap = () => _openTerms(TermsContent.privacy);
+  }
+
+  void _openTerms(TermsContent content) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => TermsScreen(content: content)),
+    );
+  }
+
+  @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     _nameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
@@ -71,14 +91,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       });
       return;
     }
-    if (!_agreeTerms) {
-      setState(() {
-        _errors = {};
-        _formError = 'Setujui Ketentuan Layanan dan Kebijakan Privasi dulu.';
-      });
-      return;
-    }
-
     setState(() {
       _loading = true;
       _errors = {};
@@ -384,32 +396,34 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
+                          text: TextSpan(
+                            style: const TextStyle(
                               fontSize: 12.5,
                               color: Color(0xFF5A4E45),
                               height: 1.4,
                             ),
                             children: [
-                              TextSpan(text: 'Saya menyetujui '),
+                              const TextSpan(text: 'Saya menyetujui '),
                               TextSpan(
                                 text: 'Ketentuan Layanan',
-                                style: TextStyle(
+                                recognizer: _termsTap,
+                                style: const TextStyle(
                                   color: primaryTerracotta,
                                   fontWeight: FontWeight.w700,
                                   decoration: TextDecoration.underline,
                                 ),
                               ),
-                              TextSpan(text: ' dan '),
+                              const TextSpan(text: ' dan '),
                               TextSpan(
                                 text: 'Kebijakan Privasi',
-                                style: TextStyle(
+                                recognizer: _privacyTap,
+                                style: const TextStyle(
                                   color: primaryTerracotta,
                                   fontWeight: FontWeight.w700,
                                   decoration: TextDecoration.underline,
                                 ),
                               ),
-                              TextSpan(text: ' Pagesy.'),
+                              const TextSpan(text: ' Pagesy.'),
                             ],
                           ),
                         ),
@@ -431,12 +445,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryTerracotta,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFD9CCC0),
+                        disabledForegroundColor: const Color(0xFF9A8C80),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      onPressed: _loading ? null : _handleRegister,
+                      onPressed: (_loading || !_agreeTerms) ? null : _handleRegister,
                       child: _loading
                           ? const SizedBox(
                               height: 20,
@@ -452,7 +468,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 Icon(
                                   Icons.local_fire_department_rounded,
                                   size: 19,
-                                  color: Colors.white,
                                 ),
                                 SizedBox(width: 8),
                                 Text(
