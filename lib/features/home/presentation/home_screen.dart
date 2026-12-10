@@ -10,7 +10,6 @@ import '../../books/data/book_model.dart';
 import '../../books/data/book_repository.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../books/presentation/pages/recommendation_books_screen.dart';
-import '../../reading_session/data/reading_session_manager.dart';
 import '../../reading_session/presentation/reading_session_screen.dart';
 import '../data/home_service.dart';
 
@@ -74,7 +73,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final String username = user['username'] ?? '';
     final String? avatarPath = user['avatarPath'] as String?;
     final int currentStreak = streak?['currentStreak'] ?? 0;
-    final int revivalQuota = streak?['revivalQuotaRemaining'] ?? 0;
+    final int revivalQuota = streak?['revivalQuotaRemaining'] ?? 3;
 
     final activeReadingBook = readingBooks.isNotEmpty ? readingBooks[0] : null;
 
@@ -386,17 +385,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   ) {
     final book = BookModel.fromJson(bookJson);
 
-    ReadingSessionManager.instance.startSession(
-      title: book.title,
-      author: book.primaryAuthor,
-      coverUrl: book.resolvedCoverUrl ?? '',
-      startPage: currentPage,
-      totalPage: book.pageCount,
-    );
-
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const SessionScreen()),
+      MaterialPageRoute(
+        builder: (_) => SessionScreen(
+          bookId: book.id > 0 ? book.id.toString() : null,
+        ),
+      ),
     );
   }
 

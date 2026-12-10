@@ -22,7 +22,7 @@ class ReadingSessionManager extends ChangeNotifier {
       _currentStreak = streak.currentStreak;
       _longestStreak = streak.longestStreak;
     }
-    _isStreakCompletedToday = summary.tierProgress.isStreakSafe;
+    _isStreakCompletedToday = summary.streakProgress.isStreakSafe;
     notifyListeners();
   }
 }

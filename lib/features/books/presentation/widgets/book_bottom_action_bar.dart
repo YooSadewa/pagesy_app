@@ -5,12 +5,14 @@ class BookBottomActionBar extends StatelessWidget {
   final int currentPage;
   final int totalPage;
   final VoidCallback onOpenSession;
+  final bool hasStarted;
 
   const BookBottomActionBar({
     super.key,
     required this.currentPage,
     required this.totalPage,
     required this.onOpenSession,
+    this.hasStarted = true,
   });
 
   @override
@@ -37,14 +39,14 @@ class BookBottomActionBar extends StatelessWidget {
             children: [
               RichText(
                 text: TextSpan(
-                  text: 'Hal. $currentPage',
+                  text: hasStarted ? 'Hal. $currentPage' : 'Belum dibaca',
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textPrimary,
                   ),
                   children: [
-                    if (totalPage > 0)
+                    if (hasStarted && totalPage > 0)
                       TextSpan(
                         text: ' /$totalPage',
                         style: const TextStyle(
@@ -77,9 +79,9 @@ class BookBottomActionBar extends StatelessWidget {
                   size: 20,
                   color: Colors.white,
                 ),
-                label: const Text(
-                  'Buka Sesi Baca',
-                  style: TextStyle(
+                label: Text(
+                  hasStarted ? 'Buka Sesi Baca' : 'Mulai Membaca',
+                  style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,

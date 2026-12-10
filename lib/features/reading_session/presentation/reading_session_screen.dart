@@ -48,7 +48,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool autoStart = true}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -57,7 +57,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       var payload = await _repo.fetchActive();
       final existing = payload.session;
 
-      if (existing == null && widget.bookId != null) {
+      if (existing == null && widget.bookId != null && autoStart) {
         payload = await _repo.start(widget.bookId!);
       } else if (existing != null &&
           widget.bookId != null &&
@@ -132,7 +132,13 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     );
     if (confirmed != true) return;
     await _repo.cancel(session.id);
-    await _load();
+    if (!mounted) return;
+    // Jangan auto-mulai sesi baru setelah dibatalkan; kembali ke halaman asal bila ada.
+    if (widget.bookId != null && Navigator.canPop(context)) {
+      Navigator.pop(context);
+      return;
+    }
+    await _load(autoStart: false);
   });
 
   void _openSummary(ReadingSessionSummary summary) {
@@ -179,7 +185,12 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                     const SizedBox(height: 16),
                     _buildActiveBookCard(session),
                     const SizedBox(height: 16),
-                    _buildStopwatchCard(session, _payload!.tierProgress),
+                    _buildStopwatchCard(
+                      session,
+                      _payload!.streakProgress.withLiveSeconds(
+                        session.liveElapsedSeconds,
+                      ),
+                    ),
                     const SizedBox(height: 20),
                     _buildActionButtons(session),
                     const SizedBox(height: 8),
@@ -388,10 +399,9 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
   Widget _buildStopwatchCard(
     ReadingSession session,
-    ReadingTierProgress tier,
+    ReadingStreakProgress progress,
   ) {
     final isPaused = session.state == ReadingSessionState.paused;
-    final nextTier = tier.nextTier;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -448,9 +458,9 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            nextTier == null
-                ? '${tier.currentTier.label} • Target harian tercapai'
-                : '${tier.currentTier.label} • Menuju ${nextTier.label}',
+            progress.isStreakSafe
+                ? 'Target streak harian tercapai'
+                : 'Menuju target streak harian',
             style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 20),
@@ -470,19 +480,19 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                       child: Row(
                         children: [
                           Icon(
-                            tier.isStreakSafe
+                            progress.isStreakSafe
                                 ? Icons.check_circle
                                 : Icons.radio_button_unchecked,
                             size: 13,
-                            color: tier.isStreakSafe
+                            color: progress.isStreakSafe
                                 ? AppColors.streakGreen
                                 : AppColors.textMuted,
                           ),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              tier.isStreakSafe
-                                  ? 'Streak Aman (${tier.currentTier.label})'
+                              progress.isStreakSafe
+                                  ? 'Streak Aman'
                                   : 'Streak Belum Aman',
                               style: const TextStyle(
                                 fontSize: 10,
@@ -495,7 +505,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                         ],
                       ),
                     ),
-                    if (nextTier != null) ...[
+                    if (!progress.isStreakSafe) ...[
                       const SizedBox(width: 4),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -507,7 +517,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '${_formatShort(tier.secondsToNextTier)} ke ${nextTier.label}',
+                            '${_formatShort(progress.secondsToStreak)} lagi',
                             style: const TextStyle(
                               fontSize: 10,
                               color: AppColors.primary,
@@ -523,7 +533,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: (tier.progressPercentage / 100).clamp(0.0, 1.0),
+                    value: (progress.progressPercentage / 100).clamp(0.0, 1.0),
                     minHeight: 6,
                     backgroundColor: const Color(0xFFEFE8E1),
                     valueColor: const AlwaysStoppedAnimation<Color>(
@@ -541,8 +551,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                   ),
                   child: Center(
                     child: Text(
-                      '${tier.streakThresholdSeconds ~/ 60}m 🔥\n'
-                      '${tier.isStreakSafe ? 'Streak Aman' : 'Target Streak Harian'}',
+                      '${progress.streakThresholdSeconds ~/ 60}m 🔥\n'
+                      '${progress.isStreakSafe ? 'Streak Aman' : 'Target Streak Harian'}',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 11,

@@ -665,6 +665,17 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
     }
   }
 
+  String? _dailyMinutesHelperText() {
+    if (_metric != ReadingGoalMetric.minutes) return null;
+    final parsed = int.tryParse(_targetCtrl.text.trim());
+    if (parsed == null || parsed < 1) return null;
+    final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
+    final end = DateTime(_endDate.year, _endDate.month, _endDate.day);
+    final days = (end.difference(start).inDays + 1).clamp(1, 36600);
+    final daily = (parsed / days).round().clamp(1, 999999);
+    return 'Setara target harian ±$daily menit/hari di grafik profil';
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
@@ -752,8 +763,10 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
                 controller: _targetCtrl,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: 'Nilai Target (${_metric.label})',
+                  helperText: _dailyMinutesHelperText(),
                   border: const OutlineInputBorder(),
                 ),
                 validator: (v) {

@@ -191,7 +191,7 @@ class ProfileData {
       pinnedBooks: (json['pinnedBooks'] as List? ?? [])
           .map((e) => ProfilePinnedBook.fromJson(e as Map<String, dynamic>))
           .toList(),
-      dailyTargetMinutes: _asInt(json['dailyTargetMinutes'], 25),
+      dailyTargetMinutes: _asInt(json['dailyTargetMinutes'], 0),
       weeklyActivity: (json['weeklyActivity'] as List? ?? [])
           .map((e) => ProfileDayActivity.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -1038,48 +1038,67 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     const double maxBar = 110;
     const double labelH = 34;
-    final maxVal = data
+    final hasTarget = target > 0;
+    final maxMinutes = data
         .map((e) => e.minutes)
-        .fold<int>(1, (a, b) => a > b ? a : b);
-    double h(int v) => v / maxVal * maxBar;
+        .fold<int>(0, (a, b) => a > b ? a : b);
+    final scaleMax = [
+      1,
+      maxMinutes,
+      if (hasTarget) target,
+    ].reduce((a, b) => a > b ? a : b);
+    double h(int v) => v / scaleMax * maxBar;
 
     return Column(
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 18,
-                height: 1,
-                child: CustomPaint(painter: _DashedLinePainter()),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'Target $target mnt',
-                style: const TextStyle(
-                  fontSize: 10,
-                  color: AppColors.textMuted,
+          child: hasTarget
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      height: 1,
+                      child: CustomPaint(painter: _DashedLinePainter()),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Target $target mnt',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                )
+              : GestureDetector(
+                  onTap: _openReadingGoals,
+                  child: const Text(
+                    'Atur target menit',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
         ),
         const SizedBox(height: 8),
         SizedBox(
           height: maxBar + labelH,
           child: Stack(
             children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: h(target),
-                child: CustomPaint(
-                  size: const Size(double.infinity, 1),
-                  painter: _DashedLinePainter(),
+              if (hasTarget)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: h(target),
+                  child: CustomPaint(
+                    size: const Size(double.infinity, 1),
+                    painter: _DashedLinePainter(),
+                  ),
                 ),
-              ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -1096,10 +1115,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               maxLines: 1,
                               style: TextStyle(
                                 fontSize: 11,
-                                fontWeight: e.minutes == maxVal
+                                fontWeight: (maxMinutes > 0 && e.minutes == maxMinutes)
                                     ? FontWeight.bold
                                     : FontWeight.normal,
-                                color: e.minutes == maxVal
+                                color: (maxMinutes > 0 && e.minutes == maxMinutes)
                                     ? AppColors.primary
                                     : AppColors.textSecondary,
                               ),
@@ -1110,9 +1129,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             width: 24,
                             height: h(e.minutes),
                             decoration: BoxDecoration(
-                              color: e.minutes < target
-                                  ? _peachSoft
-                                  : AppColors.primary,
+                              color: hasTarget
+                                  ? (e.minutes < target
+                                      ? _peachSoft
+                                      : AppColors.primary)
+                                  : (e.minutes == 0
+                                      ? _peachSoft
+                                      : AppColors.primary),
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(5),
                               ),
@@ -1137,10 +1160,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: e.minutes == maxVal
+                    fontWeight: (maxMinutes > 0 && e.minutes == maxMinutes)
                         ? FontWeight.bold
                         : FontWeight.normal,
-                    color: e.minutes == maxVal
+                    color: (maxMinutes > 0 && e.minutes == maxMinutes)
                         ? AppColors.primary
                         : AppColors.textSecondary,
                   ),

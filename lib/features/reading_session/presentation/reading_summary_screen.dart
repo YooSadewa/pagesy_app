@@ -70,6 +70,24 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
     }
   }
 
+  Future<void> _closeWithoutSaving() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(readingSessionRepositoryProvider).reopen(_session.id);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } on AppException catch (e) {
+      _showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -121,7 +139,7 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
       children: [
         // Close Button (X)
         GestureDetector(
-          onTap: () => Navigator.pop(context),
+          onTap: _closeWithoutSaving,
           child: Container(
             padding: const EdgeInsets.all(8),
             decoration: const BoxDecoration(

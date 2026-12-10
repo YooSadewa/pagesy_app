@@ -279,6 +279,14 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
   int get _resolvedCurrentPage =>
       _book?.userBook?.currentPage ?? widget.currentPage ?? 0;
 
+  /// Buku dianggap sudah dimulai jika statusnya READING/COMPLETED atau sudah ada progres halaman.
+  bool get _hasStarted {
+    final status = _book?.userBook?.status;
+    return status == 'READING' ||
+        status == 'COMPLETED' ||
+        _resolvedCurrentPage > 0;
+  }
+
   int get _resolvedPublishYear =>
       _book?.firstPublishYear ?? widget.firstPublishYear ?? 0;
 
@@ -453,6 +461,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                 currentPage: currentPage,
                 totalPage: totalPage,
                 onContinue: () => _navigateToSessionScreen(context),
+                hasStarted: _hasStarted,
               ),
               const SizedBox(height: 24),
 
@@ -478,6 +487,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
         currentPage: currentPage,
         totalPage: totalPage,
         onOpenSession: () => _navigateToSessionScreen(context),
+        hasStarted: _hasStarted,
       ),
     );
   }

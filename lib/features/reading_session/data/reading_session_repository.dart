@@ -17,17 +17,15 @@ const _sessionFields = r'''
   book { id title cover_url page_count authors { author_name } }
 ''';
 
-const _tierFields = r'''
+const _streakFields = r'''
   today_duration_seconds
   streak_threshold_seconds
   is_streak_safe
-  current_tier
-  next_tier
-  seconds_to_next_tier
+  seconds_to_streak
   progress_percentage
 ''';
 
-const _activePayload = 'session { $_sessionFields } tier_progress { $_tierFields }';
+const _activePayload = 'session { $_sessionFields } streak_progress { $_streakFields }';
 
 const _summaryPayload = '''
   session { $_sessionFields }
@@ -38,7 +36,7 @@ const _summaryPayload = '''
   suggested_end_page
   book_completed
   streak { currentStreak longestStreak }
-  tier_progress { $_tierFields }
+  streak_progress { $_streakFields }
 ''';
 
 class ReadingSessionRepository {
@@ -63,6 +61,9 @@ class ReadingSessionRepository {
 
   Future<ActiveReadingSessionPayload> resume(String sessionId) =>
       _activeMutation('resumeReadingSession', 'session_id', sessionId);
+
+  Future<ActiveReadingSessionPayload> reopen(String sessionId) =>
+      _activeMutation('reopenReadingSession', 'session_id', sessionId);
 
   Future<ReadingSessionSummary> fetchSummary(String sessionId) async {
     final data = await runGraphQL(

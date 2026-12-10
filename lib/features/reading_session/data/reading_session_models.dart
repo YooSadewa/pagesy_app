@@ -8,57 +8,48 @@ ReadingSessionState _parseState(String value) => switch (value) {
   _ => ReadingSessionState.cancelled,
 };
 
-enum ReadingTier { none, bronze, silver, gold }
-
-ReadingTier? _parseTier(String? value) => switch (value) {
-  'BRONZE' => ReadingTier.bronze,
-  'SILVER' => ReadingTier.silver,
-  'GOLD' => ReadingTier.gold,
-  'NONE' => ReadingTier.none,
-  _ => null,
-};
-
-extension ReadingTierLabel on ReadingTier {
-  String get label => switch (this) {
-    ReadingTier.none => 'Belum Ada Tier',
-    ReadingTier.bronze => 'Tier Perunggu',
-    ReadingTier.silver => 'Tier Perak',
-    ReadingTier.gold => 'Tier Emas',
-  };
-}
-
-class ReadingTierProgress {
+class ReadingStreakProgress {
   final int todayDurationSeconds;
   final int streakThresholdSeconds;
   final bool isStreakSafe;
-  final ReadingTier currentTier;
-  final ReadingTier? nextTier;
-  final int secondsToNextTier;
+  final int secondsToStreak;
   final double progressPercentage;
 
-  const ReadingTierProgress({
+  const ReadingStreakProgress({
     required this.todayDurationSeconds,
     required this.streakThresholdSeconds,
     required this.isStreakSafe,
-    required this.currentTier,
-    required this.nextTier,
-    required this.secondsToNextTier,
+    required this.secondsToStreak,
     required this.progressPercentage,
   });
 
-  factory ReadingTierProgress.fromJson(Map<String, dynamic> json) {
-    return ReadingTierProgress(
+  /// Hitung ulang progres dengan menambahkan durasi sesi yang sedang berjalan
+  /// (server hanya menjumlahkan sesi COMPLETED), supaya bar bergerak live.
+  ReadingStreakProgress withLiveSeconds(int liveSeconds) {
+    final total = todayDurationSeconds + liveSeconds;
+    final threshold = streakThresholdSeconds;
+
+    return ReadingStreakProgress(
+      todayDurationSeconds: total,
+      streakThresholdSeconds: threshold,
+      isStreakSafe: total >= threshold,
+      secondsToStreak: (threshold - total).clamp(0, threshold).toInt(),
+      progressPercentage: threshold > 0
+          ? ((total / threshold) * 100).clamp(0.0, 100.0).toDouble()
+          : 0.0,
+    );
+  }
+
+  factory ReadingStreakProgress.fromJson(Map<String, dynamic> json) {
+    return ReadingStreakProgress(
       todayDurationSeconds: json['today_duration_seconds'] as int,
       streakThresholdSeconds: json['streak_threshold_seconds'] as int,
       isStreakSafe: json['is_streak_safe'] as bool,
-      currentTier: _parseTier(json['current_tier'] as String)!,
-      nextTier: _parseTier(json['next_tier'] as String?),
-      secondsToNextTier: json['seconds_to_next_tier'] as int,
+      secondsToStreak: json['seconds_to_streak'] as int,
       progressPercentage: (json['progress_percentage'] as num).toDouble(),
     );
   }
 }
-
 class ReadingSession {
   final String id;
   final ReadingSessionState state;
@@ -120,19 +111,19 @@ class ReadingSession {
 
 class ActiveReadingSessionPayload {
   final ReadingSession? session;
-  final ReadingTierProgress tierProgress;
+  final ReadingStreakProgress streakProgress;
 
   const ActiveReadingSessionPayload({
     required this.session,
-    required this.tierProgress,
+    required this.streakProgress,
   });
 
   factory ActiveReadingSessionPayload.fromJson(Map<String, dynamic> json) {
     final session = json['session'] as Map<String, dynamic>?;
     return ActiveReadingSessionPayload(
       session: session == null ? null : ReadingSession.fromJson(session),
-      tierProgress: ReadingTierProgress.fromJson(
-        json['tier_progress'] as Map<String, dynamic>,
+      streakProgress: ReadingStreakProgress.fromJson(
+        json['streak_progress'] as Map<String, dynamic>,
       ),
     );
   }
@@ -161,7 +152,7 @@ class ReadingSessionSummary {
   final int suggestedEndPage;
   final bool bookCompleted;
   final ReadingStreak? streak;
-  final ReadingTierProgress tierProgress;
+  final ReadingStreakProgress streakProgress;
 
   const ReadingSessionSummary({
     required this.session,
@@ -172,7 +163,7 @@ class ReadingSessionSummary {
     required this.suggestedEndPage,
     required this.bookCompleted,
     required this.streak,
-    required this.tierProgress,
+    required this.streakProgress,
   });
 
   factory ReadingSessionSummary.fromJson(Map<String, dynamic> json) {
@@ -186,8 +177,8 @@ class ReadingSessionSummary {
       suggestedEndPage: json['suggested_end_page'] as int,
       bookCompleted: json['book_completed'] as bool,
       streak: streak == null ? null : ReadingStreak.fromJson(streak),
-      tierProgress: ReadingTierProgress.fromJson(
-        json['tier_progress'] as Map<String, dynamic>,
+      streakProgress: ReadingStreakProgress.fromJson(
+        json['streak_progress'] as Map<String, dynamic>,
       ),
     );
   }
