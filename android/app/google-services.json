@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "322078708935",
+    "project_id": "pagesy-ad816",
+    "storage_bucket": "pagesy-ad816.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:322078708935:android:39a173f428d5c356285ae2",
+        "android_client_info": {
+          "package_name": "com.pbltrpl314.pagesy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyATrGU0BdaY5yDRbsnMNjJD_jcga1iDeEs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

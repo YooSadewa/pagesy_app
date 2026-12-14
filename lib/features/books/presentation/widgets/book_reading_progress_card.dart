@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_color.dart';
+import '../../../../core/widgets/book_status_badge.dart';
 
 class BookReadingProgressCard extends StatelessWidget {
   final int currentPage;
   final int totalPage;
   final VoidCallback onContinue;
   final bool hasStarted;
+  final String? readingStatus;
 
   const BookReadingProgressCard({
     super.key,
@@ -13,19 +15,27 @@ class BookReadingProgressCard extends StatelessWidget {
     required this.totalPage,
     required this.onContinue,
     this.hasStarted = true,
+    this.readingStatus,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (!hasStarted) {
+    final status = BookReadingStatus.fromRaw(
+      readingStatus ?? (hasStarted ? 'READING' : 'NEW'),
+    );
+
+    if (status == BookReadingStatus.newBook && !hasStarted) {
       return _buildNotStarted();
     }
 
-    final double progressRatio =
-        totalPage > 0 ? (currentPage / totalPage).clamp(0.0, 1.0) : 0.0;
+    final isCompleted = status == BookReadingStatus.completed;
+    final double progressRatio = isCompleted
+        ? 1.0
+        : (totalPage > 0 ? (currentPage / totalPage).clamp(0.0, 1.0) : 0.0);
     final int progressPercent = (progressRatio * 100).round();
-    final int remainingPages =
-        totalPage > 0 ? (totalPage - currentPage).clamp(0, totalPage) : 0;
+    final int remainingPages = isCompleted
+        ? 0
+        : (totalPage > 0 ? (totalPage - currentPage).clamp(0, totalPage) : 0);
 
     return Container(
       width: double.infinity,
@@ -51,18 +61,11 @@ class BookReadingProgressCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.success,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+                  BookStatusBadge(status: status.apiValue),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Sedang Dibaca',
-                    style: TextStyle(
+                  Text(
+                    isCompleted ? 'Selesai Dibaca' : 'Sedang Dibaca',
+                    style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -72,10 +75,12 @@ class BookReadingProgressCard extends StatelessWidget {
               ),
               Text(
                 '$progressPercent% Selesai',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+                  color: isCompleted
+                      ? const Color(0xFF3B71CA)
+                      : AppColors.primary,
                 ),
               ),
             ],
@@ -139,7 +144,9 @@ class BookReadingProgressCard extends StatelessWidget {
                 color: Colors.white,
               ),
               label: Text(
-                'Lanjutkan Membaca (Hal. $currentPage)',
+                isCompleted
+                    ? 'Baca Ulang'
+                    : 'Lanjutkan Membaca (Hal. $currentPage)',
                 style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
@@ -173,23 +180,21 @@ class BookReadingProgressCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.textSecondary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Belum Dimulai',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
+              Row(
+                children: const [
+                  BookStatusBadge(status: 'NEW'),
+                  SizedBox(width: 8),
+                  Text(
+                    'Belum Dimulai',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

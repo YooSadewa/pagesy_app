@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 
+import '../../features/notifications/presentation/notifications_screen.dart';
+
 class AppHeader extends StatelessWidget {
   const AppHeader({
     super.key,
     required this.username,
     required this.streakCount,
     this.avatarPath,
+    this.unreadNotificationCount = 0,
+    this.onNotificationTap,
   });
 
   final String username;
   final int streakCount;
   final String? avatarPath;
+  final int unreadNotificationCount;
+  final VoidCallback? onNotificationTap;
 
   static String? resolveAvatarUrl(String? avatarPath) {
     if (avatarPath == null || avatarPath.trim().isEmpty) return null;
@@ -103,17 +109,64 @@ class AppHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
+        Material(
+          color: AppColors.cardBackground,
+          shape: const CircleBorder(
+            side: BorderSide(color: AppColors.border),
           ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: AppColors.textPrimary,
-            size: 20,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap:
+                onNotificationTap ??
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen(),
+                    ),
+                  );
+                },
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.notifications_none_rounded,
+                    color: AppColors.textPrimary,
+                    size: 20,
+                  ),
+                ),
+                if (unreadNotificationCount > 0)
+                  Positioned(
+                    top: -2,
+                    right: -2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD93829),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        unreadNotificationCount > 9
+                            ? '9+'
+                            : '$unreadNotificationCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],

@@ -49,9 +49,15 @@ class ProfileRepository {
         streak {
           currentStreak
           longestStreak
+          previousStreak
           revivalQuotaRemaining
           lastReadDate
+          isAtRisk
+          canRevive
+          revivalDeadline
+          atRiskSince
         }
+        unreadNotificationsCount
         dailyTargetMinutes
         weeklyActivity {
           day
@@ -73,6 +79,7 @@ class ProfileRepository {
           title
           author
           coverUrl
+          status
         }
         favoriteSummary {
           totalCount

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 
 import '../../../profile/data/profile_repository.dart';
 import '../../data/book_model.dart';
@@ -29,6 +30,7 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
 
   final TextEditingController _searchController = TextEditingController();
   FavoriteSort _sort = FavoriteSort.newest;
+  String? _statusFilter;
 
   List<UserBookFavoriteItem> _items = const [];
   final Set<int> _pinningBookIds = {};
@@ -147,6 +149,10 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
   List<UserBookFavoriteItem> get _visibleItems {
     final query = _searchController.text.trim().toLowerCase();
     final list = _items.where((item) {
+      if (_statusFilter != null) {
+        final normalized = BookReadingStatus.fromRaw(item.status).apiValue;
+        if (normalized != _statusFilter) return false;
+      }
       if (query.isEmpty) return true;
       final titleMatch = item.book.title.toLowerCase().contains(query);
       final authorMatch = item.book.primaryAuthor.toLowerCase().contains(query);
@@ -324,21 +330,72 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
   }
 
   Widget _buildSortRow() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          const Text(
-            'Urutkan:',
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              const Text(
+                'Urutkan:',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              _buildSortChip('Terbaru', FavoriteSort.newest),
+              const SizedBox(width: 8),
+              _buildSortChip('Judul', FavoriteSort.title),
+              const SizedBox(width: 8),
+              _buildSortChip('Penulis', FavoriteSort.author),
+            ],
           ),
-          const SizedBox(width: 8),
-          _buildSortChip('Terbaru', FavoriteSort.newest),
-          const SizedBox(width: 8),
-          _buildSortChip('Judul', FavoriteSort.title),
-          const SizedBox(width: 8),
-          _buildSortChip('Penulis', FavoriteSort.author),
-        ],
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              const Text(
+                'Status:',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              _buildStatusFilterChip('Semua', null),
+              const SizedBox(width: 8),
+              _buildStatusFilterChip('New', 'NEW'),
+              const SizedBox(width: 8),
+              _buildStatusFilterChip('Progres', 'READING'),
+              const SizedBox(width: 8),
+              _buildStatusFilterChip('Selesai', 'COMPLETED'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatusFilterChip(String label, String? statusValue) {
+    final selected = _statusFilter == statusValue;
+    return GestureDetector(
+      onTap: () => setState(() => _statusFilter = statusValue),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+            color: selected ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
       ),
     );
   }
@@ -538,6 +595,11 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
               bottom: 8,
               child: _buildRatingChip(item.book.bookRate!),
             ),
+          Positioned(
+            left: 10,
+            top: 8,
+            child: BookStatusBadge(status: item.status, compact: true),
+          ),
           Positioned(top: 6, right: 6, child: _buildPinButton(item, isBusy)),
         ],
       ),

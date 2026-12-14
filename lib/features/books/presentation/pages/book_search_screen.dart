@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
+import 'package:pagesy_frontend/features/notifications/presentation/notifications_screen.dart';
 import 'package:pagesy_frontend/features/reading_session/data/reading_session_manager.dart';
 
 import '../../data/book_model.dart';
@@ -323,17 +325,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
+        Material(
+          color: AppColors.cardBackground,
+          shape: const CircleBorder(
+            side: BorderSide(color: AppColors.border),
           ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: AppColors.textPrimary,
-            size: 20,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const NotificationsScreen(),
+                ),
+              );
+            },
+            child: const Padding(
+              padding: EdgeInsets.all(8),
+              child: Icon(
+                Icons.notifications_none_rounded,
+                color: AppColors.textPrimary,
+                size: 20,
+              ),
+            ),
           ),
         ),
       ],
@@ -1049,65 +1063,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildStatusBadge(BookModel book, String status, int currentPage) {
-    if (status == 'READING') {
-      final pageText = book.pageCount > 0
-          ? 'hal $currentPage/${book.pageCount}'
-          : 'hal $currentPage';
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: AppColors.streakGreenBg,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          'Sedang Dibaca ($pageText)',
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: AppColors.streakGreen,
-          ),
-        ),
-      );
-    } else if (status == 'COMPLETED') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEAF1FA),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.check_circle, size: 11, color: Color(0xFF3B71CA)),
-            SizedBox(width: 3),
-            Text(
-              'Selesai Dibaca',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF3B71CA),
-              ),
-            ),
-          ],
-        ),
-      );
-    } else {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: AppColors.tagOrangeBg,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Text(
-          'Buku Baru',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: AppColors.primary,
-          ),
-        ),
-      );
-    }
+    return BookStatusBadge(
+      status: status,
+      currentPage: currentPage,
+      totalPage: book.pageCount,
+    );
   }
 
   Widget _buildActionButton(BookModel book, String status) {

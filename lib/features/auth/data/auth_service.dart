@@ -3,6 +3,7 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../../../core/network/graphql_client.dart'; // graphQLClientProvider
 import '../../../core/storage/secure_storage.dart'; // SecureStorage
+import '../../notifications/data/fcm_service.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -39,6 +40,7 @@ class AuthService {
     ));
     final data = _unwrap(r, 'login');
     await _storage.saveToken(data['token'] as String);
+    await FcmService.instance.syncTokenWithServer(_client);
   }
 
   Future<void> register({
@@ -61,9 +63,11 @@ class AuthService {
     ));
     final data = _unwrap(r, 'register');
     await _storage.saveToken(data['token'] as String);
+    await FcmService.instance.syncTokenWithServer(_client);
   }
 
   Future<void> logout() async {
+    await FcmService.instance.unregisterFromServer(_client);
     try {
       await _client.mutate(
         MutationOptions(document: gql('mutation { logout { message } }')),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/navigation/app_navigation.dart';
 import '../core/network/graphql_client.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -21,6 +22,7 @@ class App extends ConsumerWidget {
     return GraphQLProvider(
       client: clientNotifier,
       child: MaterialApp(
+        navigatorKey: appNavigatorKey,
         title: 'Pagesy',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
@@ -434,6 +435,14 @@ class _RecommendationBooksScreenState
                             ),
                           ),
                         ),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: BookStatusBadge(
+                          status: book.userBook?.status ?? 'NEW',
+                          compact: true,
+                        ),
+                      ),
                       Positioned(
                         top: 8,
                         right: 8,

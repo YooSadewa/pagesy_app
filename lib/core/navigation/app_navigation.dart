@@ -9,6 +9,8 @@ import '../../features/profile/presentation/user_profile_screen.dart';
 
 enum MainTab { home, search, session, social, profile }
 
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 void handleTabTransition(
   BuildContext context,
   MainTab currentTab,

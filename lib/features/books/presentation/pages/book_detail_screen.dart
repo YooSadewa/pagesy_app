@@ -287,6 +287,14 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
         _resolvedCurrentPage > 0;
   }
 
+  String get _resolvedReadingStatus {
+    final status = _book?.userBook?.status;
+    if (status != null && status.trim().isNotEmpty) {
+      return status;
+    }
+    return _resolvedCurrentPage > 0 ? 'READING' : 'NEW';
+  }
+
   int get _resolvedPublishYear =>
       _book?.firstPublishYear ?? widget.firstPublishYear ?? 0;
 
@@ -454,6 +462,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                 tags: _resolvedTags,
                 rating: _resolvedRating,
                 ratingCount: widget.ratingCount,
+                readingStatus: _resolvedReadingStatus,
               ),
               const SizedBox(height: 24),
 
@@ -462,6 +471,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                 totalPage: totalPage,
                 onContinue: () => _navigateToSessionScreen(context),
                 hasStarted: _hasStarted,
+                readingStatus: _resolvedReadingStatus,
               ),
               const SizedBox(height: 24),
 
@@ -488,6 +498,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
         totalPage: totalPage,
         onOpenSession: () => _navigateToSessionScreen(context),
         hasStarted: _hasStarted,
+        readingStatus: _resolvedReadingStatus,
       ),
     );
   }

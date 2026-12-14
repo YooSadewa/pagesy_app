@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_color.dart';
+import '../../../../core/widgets/book_status_badge.dart';
 
 class BookHeaderInfo extends StatelessWidget {
   final String title;
@@ -10,6 +11,7 @@ class BookHeaderInfo extends StatelessWidget {
   final List<String> tags;
   final double? rating;
   final String? ratingCount;
+  final String? readingStatus;
 
   const BookHeaderInfo({
     super.key,
@@ -21,6 +23,7 @@ class BookHeaderInfo extends StatelessWidget {
     required this.tags,
     this.rating,
     this.ratingCount,
+    this.readingStatus,
   });
 
   @override
@@ -39,14 +42,16 @@ class BookHeaderInfo extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // 1. Tags and Rating Chips
-        if (tags.isNotEmpty || hasRating) ...[
+        // 1. Tags, Reading Status, and Rating Chips
+        if (tags.isNotEmpty || hasRating || readingStatus != null) ...[
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (readingStatus != null)
+                BookStatusBadge(status: readingStatus, showPrefix: true),
               ...tags.map(
                 (tag) => Container(
                   padding: const EdgeInsets.symmetric(

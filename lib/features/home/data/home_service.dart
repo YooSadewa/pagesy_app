@@ -45,8 +45,15 @@ const String _getHomeDataQuery = r"""
       streak {
         currentStreak
         longestStreak
+        previousStreak
         revivalQuotaRemaining
+        lastReadDate
+        isAtRisk
+        canRevive
+        revivalDeadline
+        atRiskSince
       }
+      unreadNotificationsCount
       readingBooks {
         id
         currentPage

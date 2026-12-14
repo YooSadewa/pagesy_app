@@ -5,10 +5,14 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/book_status_badge.dart';
 import '../../books/data/book_model.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../books/presentation/pages/favorite_books_screen.dart';
 import '../../auth/data/auth_service.dart';
+import '../../home/data/home_service.dart';
+import '../../notifications/data/notification_repository.dart';
+import '../../notifications/presentation/notifications_screen.dart';
 import '../../profile/data/profile_repository.dart';
 import '../data/account_repository.dart';
 import '../data/account_model.dart';
@@ -27,7 +31,14 @@ class ProfilePinnedBook {
   final String title;
   final String author;
   final String? coverUrl;
-  const ProfilePinnedBook(this.title, this.author, this.coverUrl, {this.id});
+  final String status;
+  const ProfilePinnedBook(
+    this.title,
+    this.author,
+    this.coverUrl, {
+    this.id,
+    this.status = 'NEW',
+  });
 
   static String? _resolveCoverUrl(dynamic raw) {
     final value = raw?.toString().trim() ?? '';
@@ -68,6 +79,7 @@ class ProfilePinnedBook {
         source['coverUrl'] ?? source['cover_url'] ?? source['cover_id'],
       ),
       id: (parsedId != null && parsedId > 0) ? parsedId : null,
+      status: (json['status'] ?? source['status'] ?? 'NEW').toString(),
     );
   }
 }
@@ -103,7 +115,12 @@ class ProfileData {
   final String joinedAt;
   final int currentStreak;
   final int longestStreak;
+  final int previousStreak;
   final int revivalQuotaRemaining;
+  final bool isAtRisk;
+  final bool canRevive;
+  final String? revivalDeadline;
+  final int unreadNotificationsCount;
   final List<ProfilePinnedBook> pinnedBooks;
   final int dailyTargetMinutes;
   final List<ProfileDayActivity> weeklyActivity;
@@ -135,7 +152,12 @@ class ProfileData {
     required this.joinedAt,
     required this.currentStreak,
     required this.longestStreak,
+    this.previousStreak = 0,
     required this.revivalQuotaRemaining,
+    this.isAtRisk = false,
+    this.canRevive = false,
+    this.revivalDeadline,
+    this.unreadNotificationsCount = 0,
     required this.pinnedBooks,
     required this.dailyTargetMinutes,
     required this.weeklyActivity,
@@ -187,7 +209,12 @@ class ProfileData {
       joinedAt: '${user['joinedAt'] ?? streak['lastReadDate'] ?? ''}',
       currentStreak: _asInt(streak['currentStreak']),
       longestStreak: _asInt(streak['longestStreak']),
+      previousStreak: _asInt(streak['previousStreak']),
       revivalQuotaRemaining: _asInt(streak['revivalQuotaRemaining']),
+      isAtRisk: streak['isAtRisk'] == true,
+      canRevive: streak['canRevive'] == true,
+      revivalDeadline: streak['revivalDeadline']?.toString(),
+      unreadNotificationsCount: _asInt(json['unreadNotificationsCount']),
       pinnedBooks: (json['pinnedBooks'] as List? ?? [])
           .map((e) => ProfilePinnedBook.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -252,6 +279,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   static const bool _showYearlyGoalSection = true;
 
   bool _showDuration = true;
+  bool _isRevivingStreak = false;
+
+  Future<void> _handleReviveStreak() async {
+    if (_isRevivingStreak) return;
+    setState(() => _isRevivingStreak = true);
+    try {
+      final res = await ref
+          .read(notificationRepositoryProvider)
+          .reviveStreak();
+      ref.invalidate(profileOverviewProvider(null));
+      ref.invalidate(homeDataProvider);
+      ref.invalidate(notificationsListProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(res.message)));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Gagal menghidupkan kembali streak.')),
+        );
+    } finally {
+      if (mounted) setState(() => _isRevivingStreak = false);
+    }
+  }
 
   Future<void> _openFavorites() async {
     if (widget.onSeeAllFavorites != null) {
@@ -357,6 +416,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   username: displayUsername,
                   streakCount: d.currentStreak,
                   avatarPath: displayAvatar,
+                  unreadNotificationCount: d.unreadNotificationsCount,
+                  onNotificationTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationsScreen(),
+                      ),
+                    );
+                    if (mounted) {
+                      ref.invalidate(profileOverviewProvider(null));
+                    }
+                  },
                 ),
                 const SizedBox(height: 16),
 
@@ -366,6 +437,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                 // 3. Streak, rekor, revival
                 _buildStatsRow(d),
+                if (d.isAtRisk) ...[
+                  const SizedBox(height: 12),
+                  _buildAtRiskRevivalCard(d),
+                ],
                 const SizedBox(height: 16),
 
                 // 4. Buku favorit tersemat
@@ -658,6 +733,93 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Widget _buildAtRiskRevivalCard(ProfileData d) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF1E8),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Streak ${d.previousStreak} Hari Terancam Hangus!',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Kamu masih dalam masa tenggang hingga pukul 23:59 hari ini untuk memulihkan streak.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          if (d.canRevive)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _isRevivingStreak ? null : _handleReviveStreak,
+                icon: _isRevivingStreak
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.healing_rounded, size: 17),
+                label: Text(
+                  _isRevivingStreak
+                      ? 'Menghidupkan Streak...'
+                      : 'Hidupkan Kembali Streak',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            )
+          else
+            const Text(
+              'Jatah revival bulan ini sudah habis (0/3).',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF9E3B2B),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatCard({
     required IconData icon,
     required Color iconBg,
@@ -810,6 +972,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   _buildPinnedBookFallback(book.title),
                             )
                           : _buildPinnedBookFallback(book.title),
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: BookStatusBadge(
+                      status: book.status,
+                      compact: true,
                     ),
                   ),
                   Positioned(

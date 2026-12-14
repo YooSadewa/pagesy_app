@@ -6,6 +6,7 @@ class BookBottomActionBar extends StatelessWidget {
   final int totalPage;
   final VoidCallback onOpenSession;
   final bool hasStarted;
+  final String? readingStatus;
 
   const BookBottomActionBar({
     super.key,
@@ -13,10 +14,12 @@ class BookBottomActionBar extends StatelessWidget {
     required this.totalPage,
     required this.onOpenSession,
     this.hasStarted = true,
+    this.readingStatus,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isCompleted = readingStatus?.toUpperCase() == 'COMPLETED';
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -80,7 +83,9 @@ class BookBottomActionBar extends StatelessWidget {
                   color: Colors.white,
                 ),
                 label: Text(
-                  hasStarted ? 'Buka Sesi Baca' : 'Mulai Membaca',
+                  isCompleted
+                      ? 'Baca Ulang'
+                      : (hasStarted ? 'Buka Sesi Baca' : 'Mulai Membaca'),
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
