@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
+import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 import 'package:pagesy_frontend/features/books/data/book_model.dart';
 import 'package:pagesy_frontend/features/books/data/book_repository.dart';
 import 'package:pagesy_frontend/features/books/presentation/pages/book_detail_screen.dart';
@@ -67,6 +68,44 @@ class _FakeDetailBookRepository extends BookRepository {
   }
 }
 
+class _CompletedBookRepository extends BookRepository {
+  _CompletedBookRepository()
+      : super(
+          GraphQLClient(
+            link: HttpLink('http://localhost/pagesy'),
+            cache: GraphQLCache(store: InMemoryStore()),
+          ),
+        );
+
+  @override
+  Future<BookModel?> getBookDetail({
+    int? id,
+    String? workKey,
+    bool refresh = false,
+  }) async {
+    return BookModel.fromJson({
+      'id': '77',
+      'book_api_key': '/works/OL77W',
+      'title': 'Bumi Manusia',
+      'page_count': 535,
+      'first_publish_year': 1980,
+      'authors': [
+        {'author_name': 'Pramoedya Ananta Toer'},
+      ],
+      'subjects': [
+        {'id': '1', 'name': 'Sastra'},
+      ],
+      'user_book': {
+        'id': '900',
+        'status': 'COMPLETED',
+        'currentPage': 535,
+        'isFavorite': true,
+        'isPinned': true,
+      },
+    });
+  }
+}
+
 void main() {
   test('BookModel helper getters memformat ISBN, bahasa, dan cover besar', () {
     final openLibraryPlaceholder = BookModel.fromJson({
@@ -86,6 +125,28 @@ void main() {
       openLibraryPlaceholder.resolvedLargeCoverUrl,
       'https://covers.openlibrary.org/b/id/998877-L.jpg',
     );
+  });
+
+  testWidgets('BookStatusBadge menampilkan label New, Progres, dan Selesai', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              BookStatusBadge(status: 'NEW'),
+              BookStatusBadge(status: 'READING'),
+              BookStatusBadge(status: 'COMPLETED'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('New'), findsOneWidget);
+    expect(find.text('Progres'), findsOneWidget);
+    expect(find.text('Selesai'), findsOneWidget);
   });
 
   testWidgets('BookDetailScreen memuat dan menampilkan detail buku dari backend',
@@ -154,5 +215,26 @@ void main() {
 
     expect(find.text('Atomic Habits'), findsWidgets);
     expect(find.text('Koneksi gagal saat memuat detail.'), findsNothing);
+  });
+
+  testWidgets('BookDetailScreen menampilkan status Selesai dan tombol Baca Ulang', (
+    tester,
+  ) async {
+    final repo = _CompletedBookRepository();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bookRepositoryProvider.overrideWithValue(repo)],
+        child: const MaterialApp(
+          home: BookDetailScreen(bookId: 77, workKey: '/works/OL77W'),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Status: Selesai'), findsOneWidget);
+    expect(find.text('Selesai Dibaca'), findsOneWidget);
+    expect(find.text('Baca Ulang'), findsWidgets);
   });
 }

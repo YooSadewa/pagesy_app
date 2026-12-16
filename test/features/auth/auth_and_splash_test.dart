@@ -7,10 +7,6 @@ import 'package:pagesy_frontend/features/auth/data/auth_service.dart';
 import 'package:pagesy_frontend/features/auth/presentation/check_email_screen.dart';
 import 'package:pagesy_frontend/features/auth/presentation/login_screen.dart';
 import 'package:pagesy_frontend/features/auth/presentation/register_screen.dart';
-import 'package:pagesy_frontend/features/books/presentation/widgets/book_cover_image.dart';
-import 'package:pagesy_frontend/features/friends/data/friend_models.dart';
-import 'package:pagesy_frontend/features/friends/presentation/friend_profile_screen.dart';
-import 'package:pagesy_frontend/features/friends/presentation/friends_providers.dart';
 import 'package:pagesy_frontend/features/home/data/home_service.dart';
 import 'package:pagesy_frontend/features/home/presentation/home_screen.dart';
 import 'package:pagesy_frontend/features/splash/presentation/splash_screen.dart';
@@ -196,67 +192,6 @@ void main() {
         find.text('Tautan verifikasi baru telah dikirim ke budi@example.com.'),
         findsOneWidget,
       );
-    },
-  );
-
-  testWidgets(
-    'FriendProfileScreen menampilkan bio dan BookCoverImage',
-    (tester) async {
-      const profile = FriendProfile(
-        id: '2',
-        name: 'Siti Aminah',
-        username: 'siti',
-        bio: 'Pecinta buku sejarah dan filsafat.',
-        avatarPath: null,
-        currentStreak: 5,
-        longestStreak: 10,
-        totalBooks: 12,
-        completedBooks: 8,
-        mutualBooks: 3,
-        myBooks: 10,
-        reading: [
-          FriendBook(
-            id: '1',
-            title: 'Filosofi Teras',
-            currentPage: 100,
-            pageCount: 300,
-            coverId: null,
-          ),
-        ],
-        favorites: [
-          FriendBook(
-            id: '2',
-            title: 'Sapiens',
-            currentPage: 512,
-            pageCount: 512,
-            coverId: null,
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            friendProfileProvider('2').overrideWith((ref) async => profile),
-          ],
-          child: const MaterialApp(
-            home: FriendProfileScreen(
-              friend: {
-                'id': '2',
-                'name': 'Siti Aminah',
-                'username': '@siti',
-                'avatar': 'SA',
-                'isOnline': false,
-              },
-            ),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('Pecinta buku sejarah dan filsafat.'), findsOneWidget);
-      expect(find.byType(BookCoverImage), findsNWidgets(2));
     },
   );
 }

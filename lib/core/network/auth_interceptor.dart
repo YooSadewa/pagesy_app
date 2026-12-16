@@ -22,7 +22,6 @@ class AuthInterceptor extends Interceptor {
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     if (err.response?.statusCode == 401) {
       await _storage.clearToken();
-      // TODO: arahkan ke halaman login (mis. lewat provider status auth).
     }
     handler.next(err);
   }
