@@ -50,6 +50,20 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
       _showMessage('Isi halaman terakhir dengan angka.');
       return;
     }
+    if (endPage < _session.startPage) {
+      _showMessage(
+        'Halaman terakhir tidak boleh lebih kecil dari halaman awal (${_session.startPage}).',
+      );
+      return;
+    }
+    if (_session.pageCount != null &&
+        _session.pageCount! > 0 &&
+        endPage > _session.pageCount!) {
+      _showMessage(
+        'Halaman terakhir tidak boleh melebihi total halaman buku (${_session.pageCount}).',
+      );
+      return;
+    }
 
     setState(() => _saving = true);
     try {

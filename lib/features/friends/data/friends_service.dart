@@ -83,7 +83,6 @@ class FriendsService {
       fetchPolicy: FetchPolicy.noCache,
     ));
     final user = _unwrap(me, 'me') as Map;
-    final id = user['id'].toString();
     final username = (user['username'] ?? user['name'] ?? '').toString();
     final avatarPath = user['avatarPath'] as String?;
 
@@ -91,10 +90,9 @@ class FriendsService {
     try {
       final r = await _client.query(QueryOptions(
         document: gql(r'''
-          query($id: ID!) {
-            homeData(user_id: $id) { streak { currentStreak } }
+          query {
+            homeData { streak { currentStreak } }
           }'''),
-        variables: {'id': id},
         fetchPolicy: FetchPolicy.noCache,
       ));
       final s = r.data?['homeData']?['streak'];
