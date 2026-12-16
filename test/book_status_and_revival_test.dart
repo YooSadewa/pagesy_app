@@ -85,7 +85,7 @@ class _FakeNotificationRepository extends NotificationRepository {
 
   @override
   Future<ReviveStreakResult> reviveStreak({
-    String timezone = 'Asia/Jakarta',
+    String? timezone,
   }) async {
     reviveCalled = true;
     return const ReviveStreakResult(

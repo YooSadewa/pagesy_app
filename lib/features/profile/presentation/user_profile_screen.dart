@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../../../core/widgets/book_status_badge.dart';
 import '../../books/data/book_model.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
@@ -14,6 +15,7 @@ import '../../home/data/home_service.dart';
 import '../../notifications/data/notification_repository.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../profile/data/profile_repository.dart';
+import '../../reading_session/presentation/reading_history_screen.dart';
 import '../data/account_repository.dart';
 import '../data/account_model.dart';
 import 'account_settings_screen.dart';
@@ -123,6 +125,10 @@ class ProfileData {
   final int unreadNotificationsCount;
   final List<ProfilePinnedBook> pinnedBooks;
   final int dailyTargetMinutes;
+  final double averagePagesPerDay;
+  final double averagePagesPerSession;
+  final double weeklyConsistencyPercent;
+  final int completedBooksThisYear;
   final List<ProfileDayActivity> weeklyActivity;
   final int year;
   final int totalMinutes;
@@ -160,6 +166,10 @@ class ProfileData {
     this.unreadNotificationsCount = 0,
     required this.pinnedBooks,
     required this.dailyTargetMinutes,
+    this.averagePagesPerDay = 0.0,
+    this.averagePagesPerSession = 0.0,
+    this.weeklyConsistencyPercent = 0.0,
+    this.completedBooksThisYear = 0,
     required this.weeklyActivity,
     required this.year,
     required this.totalMinutes,
@@ -219,6 +229,10 @@ class ProfileData {
           .map((e) => ProfilePinnedBook.fromJson(e as Map<String, dynamic>))
           .toList(),
       dailyTargetMinutes: _asInt(json['dailyTargetMinutes'], 0),
+      averagePagesPerDay: _asDouble(json['averagePagesPerDay']),
+      averagePagesPerSession: _asDouble(json['averagePagesPerSession']),
+      weeklyConsistencyPercent: _asDouble(json['weeklyConsistencyPercent']),
+      completedBooksThisYear: _asInt(json['completedBooksThisYear']),
       weeklyActivity: (json['weeklyActivity'] as List? ?? [])
           .map((e) => ProfileDayActivity.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -348,7 +362,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return profileAsync.when(
       loading: () => const Scaffold(
         backgroundColor: AppColors.background,
-        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+        body: SafeArea(child: ProfilePageSkeleton()),
         bottomNavigationBar: AppBottomNavBar(currentTab: MainTab.profile),
       ),
       error: (err, _) => Scaffold(
@@ -1069,6 +1083,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final total = data.fold<int>(0, (s, e) => s + e.minutes);
     final avg = data.isEmpty ? 0 : (total / data.length).round();
     final consistent = data.isNotEmpty && data.every((e) => e.minutes > 0);
+    final consistencyPrefix = d.weeklyConsistencyPercent >= 0 ? '+' : '';
+    final consistencyPositive = d.weeklyConsistencyPercent >= 0;
 
     return Container(
       width: double.infinity,
@@ -1080,14 +1096,107 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _buildSectionHeader(
             Icons.bar_chart_rounded,
             'Statistik Membaca',
-            trailing: _buildPill(
-              '7 Hari Terakhir',
-              icon: Icons.calendar_today_outlined,
-              outlined: true,
-              fontSize: 11,
+            trailing: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const ReadingHistoryScreen(),
+                  ),
+                );
+              },
+              child: _buildPill(
+                'Riwayat Sesi',
+                icon: Icons.history_rounded,
+                bg: AppColors.tagOrangeBg,
+                fg: AppColors.primary,
+                fontSize: 11,
+              ),
             ),
           ),
           const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Rata-rata Halaman/Hari',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${_fmtDecimal(d.averagePagesPerDay)} hal',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                          fontFamily: 'Serif',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Konsistensi vs Minggu Lalu',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$consistencyPrefix${_fmtDecimal(d.weeklyConsistencyPercent)}%',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: consistencyPositive
+                              ? AppColors.streakGreen
+                              : AppColors.primary,
+                          fontFamily: 'Serif',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),

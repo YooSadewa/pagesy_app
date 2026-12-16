@@ -12,12 +12,16 @@ import '../data/auth_service.dart';
 import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
+enum CheckEmailMode { resetPassword, emailVerification }
+
 class CheckEmailScreen extends ConsumerStatefulWidget {
   final String email;
+  final CheckEmailMode mode;
 
   const CheckEmailScreen({
     super.key,
     this.email = 'nama@email.com',
+    this.mode = CheckEmailMode.resetPassword,
   });
 
   @override
@@ -71,7 +75,13 @@ class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
       _error = null;
     });
     try {
-      await ref.read(authServiceProvider).forgotPassword(widget.email);
+      if (widget.mode == CheckEmailMode.emailVerification) {
+        await ref
+            .read(authServiceProvider)
+            .resendVerificationEmail(widget.email);
+      } else {
+        await ref.read(authServiceProvider).forgotPassword(widget.email);
+      }
       _toast('Tautan baru telah dikirim ke email!');
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.fields['email'] ?? e.message);
@@ -164,8 +174,10 @@ class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
                           height: 1.5,
                         ),
                         children: [
-                          const TextSpan(
-                            text: 'Tautan reset kata sandi sudah dikirim ke\n',
+                          TextSpan(
+                            text: widget.mode == CheckEmailMode.emailVerification
+                                ? 'Tautan verifikasi email sudah dikirim ke\n'
+                                : 'Tautan reset kata sandi sudah dikirim ke\n',
                           ),
                           TextSpan(
                             text: widget.email,
@@ -174,7 +186,11 @@ class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
                               color: Color(0xFF332A24),
                             ),
                           ),
-                          const TextSpan(text: '.'),
+                          TextSpan(
+                            text: widget.mode == CheckEmailMode.emailVerification
+                                ? '.\nBuka tautan tersebut untuk mengaktifkan akun sebelum masuk.'
+                                : '.',
+                          ),
                         ],
                       ),
                       textAlign: TextAlign.center,
@@ -230,10 +246,15 @@ class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
                     // Bottom Link: Kembali ke Masuk
                     GestureDetector(
                       onTap: () {
-                        Navigator.of(context).popUntil(
-                          (route) =>
-                              route.isFirst || route.settings.name == '/login',
-                        );
+                        final nav = Navigator.of(context);
+                        if (nav.canPop()) {
+                          nav.popUntil(
+                            (route) =>
+                                route.isFirst || route.settings.name == '/login',
+                          );
+                        } else {
+                          nav.pushReplacementNamed('/login');
+                        }
                       },
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,

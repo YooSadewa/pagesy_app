@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_color.dart';
+import '../../../../core/widgets/app_skeleton.dart';
 import '../../../reading_session/presentation/reading_session_screen.dart';
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
@@ -375,9 +376,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: _buildAppBar(context, 'Detail Buku'),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+        body: const BookDetailSkeleton(),
       );
     }
 

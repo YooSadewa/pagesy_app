@@ -133,9 +133,25 @@ void main() {
       expect(find.text('Henry Manampiring'), findsOneWidget);
       expect(find.text('320 Hal'), findsOneWidget);
 
-      // Pastikan tidak ada tab filter di halaman detail rekomendasi
-      expect(find.text('Untuk Kamu'), findsNothing);
-      expect(find.text('Berdasarkan Trend'), findsNothing);
+      expect(find.text('Untuk Kamu'), findsOneWidget);
+      expect(find.text('Genre'), findsOneWidget);
+      expect(find.text('Trend'), findsOneWidget);
+      expect(find.text('Baru'), findsOneWidget);
+
+      await tester.tap(find.text('Untuk Kamu'));
+      await tester.pumpAndSettle();
+      expect(fakeRepo.requestedTypes, [
+        RecommendationType.genre,
+        RecommendationType.forYou,
+      ]);
+
+      await tester.tap(find.text('Baru'));
+      await tester.pumpAndSettle();
+      expect(fakeRepo.requestedTypes, [
+        RecommendationType.genre,
+        RecommendationType.forYou,
+        RecommendationType.newest,
+      ]);
 
       // Kembali ke Home lalu tap Lihat Semua pada section Trend
       await tester.tap(find.byIcon(Icons.arrow_back));
@@ -150,7 +166,12 @@ void main() {
       expect(find.byType(RecommendationBooksScreen), findsOneWidget);
       expect(
         fakeRepo.requestedTypes,
-        [RecommendationType.genre, RecommendationType.trend],
+        [
+          RecommendationType.genre,
+          RecommendationType.forYou,
+          RecommendationType.newest,
+          RecommendationType.trend,
+        ],
       );
       expect(find.text(RecommendationType.trend.title), findsOneWidget);
       expect(find.text('Laut Bercerita'), findsOneWidget);

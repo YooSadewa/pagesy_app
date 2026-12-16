@@ -2,18 +2,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphql_flutter/graphql_flutter.dart' show GraphQLClient;
 
 import '../../../core/network/graphql_client.dart';
+import '../../../core/utils/timezone_helper.dart';
 import 'reading_session_models.dart';
 
-const _timezone = 'Asia/Jakarta';
+String get _timezone => DeviceTimezoneResolver.currentTimezone();
 
 const _sessionFields = r'''
   id
   session_state
+  start_time
+  end_time
   start_page
   end_page
   elapsed_seconds
   pages_read
   minutes_per_page
+  is_excluded_stats
+  anomaly_reason
   book { id title cover_url page_count authors { author_name } }
 ''';
 
@@ -35,6 +40,10 @@ const _summaryPayload = '''
   minutes_per_page
   suggested_end_page
   book_completed
+  avg_duration_minutes
+  avg_pages_read
+  avg_minutes_per_page
+  comparison_message
   streak { currentStreak longestStreak }
   streak_progress { $_streakFields }
 ''';
@@ -100,6 +109,96 @@ class ReadingSessionRepository {
       r'mutation($id: ID!) { cancelReadingSession(session_id: $id) { message } }',
       variables: {'id': sessionId},
       isMutation: true,
+    );
+  }
+
+  Future<ReadingSessionSummary> syncOffline({
+    required String clientSessionUuid,
+    required String bookId,
+    required DateTime startTime,
+    required DateTime endTime,
+    required int durationSeconds,
+    required int startPage,
+    required int endPage,
+    String? timezone,
+  }) async {
+    final resolvedTz = timezone ?? _timezone;
+    final data = await runGraphQL(
+      _client,
+      '''
+      mutation(
+        \$uuid: String!,
+        \$bookId: ID!,
+        \$startTime: DateTime!,
+        \$endTime: DateTime!,
+        \$duration: Int!,
+        \$startPage: Int!,
+        \$endPage: Int!,
+        \$tz: String
+      ) {
+        syncOfflineReadingSession(
+          client_session_uuid: \$uuid
+          book_id: \$bookId
+          start_time: \$startTime
+          end_time: \$endTime
+          duration: \$duration
+          start_page: \$startPage
+          end_page: \$endPage
+          timezone: \$tz
+        ) { $_summaryPayload }
+      }
+      ''',
+      variables: {
+        'uuid': clientSessionUuid,
+        'bookId': bookId,
+        'startTime': DeviceTimezoneResolver.formatGraphQLDateTime(startTime),
+        'endTime': DeviceTimezoneResolver.formatGraphQLDateTime(endTime),
+        'duration': durationSeconds,
+        'startPage': startPage,
+        'endPage': endPage,
+        'tz': resolvedTz,
+      },
+      isMutation: true,
+    );
+    return ReadingSessionSummary.fromJson(data['syncOfflineReadingSession']);
+  }
+
+  Future<ReadingSessionHistoryResult> fetchHistory({
+    String? bookId,
+    bool includeAnomalies = true,
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final data = await runGraphQL(
+      _client,
+      '''
+      query(\$bookId: ID, \$includeAnomalies: Boolean, \$page: Int, \$perPage: Int) {
+        readingSessionHistory(
+          book_id: \$bookId
+          include_anomalies: \$includeAnomalies
+          page: \$page
+          per_page: \$perPage
+        ) {
+          data { $_sessionFields }
+          paginatorInfo {
+            total
+            current_page
+            last_page
+            per_page
+            has_more_pages
+          }
+        }
+      }
+      ''',
+      variables: {
+        'bookId': ?bookId,
+        'includeAnomalies': includeAnomalies,
+        'page': page,
+        'perPage': perPage,
+      },
+    );
+    return ReadingSessionHistoryResult.fromJson(
+      Map<String, dynamic>.from(data['readingSessionHistory'] as Map),
     );
   }
 

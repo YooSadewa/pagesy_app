@@ -9,7 +9,9 @@ import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final bool verifiedSuccess;
+
+  const LoginScreen({super.key, this.verifiedSuccess = false});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -20,7 +22,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _loading = false;
+  bool _needsVerification = false;
+  bool _resendingVerification = false;
   String? _formError; // pesan error yang tampil sebagai banner
+  String? _infoMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.verifiedSuccess) {
+      _infoMessage =
+          'Email berhasil diverifikasi! Silakan masuk dengan akunmu.';
+    }
+  }
 
   @override
   void dispose() {
@@ -30,7 +44,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _clearFormError() {
-    if (_formError != null) setState(() => _formError = null);
+    if (_formError != null || _needsVerification) {
+      setState(() {
+        _formError = null;
+        _needsVerification = false;
+      });
+    }
+  }
+
+  Future<void> _handleResendVerification() async {
+    final identifier = _identifierController.text.trim();
+    if (!identifier.contains('@')) {
+      setState(() {
+        _formError =
+            'Masukkan alamat email pada kolom di atas untuk mengirim ulang tautan verifikasi.';
+      });
+      return;
+    }
+
+    setState(() => _resendingVerification = true);
+    try {
+      await ref.read(authServiceProvider).resendVerificationEmail(identifier);
+      if (!mounted) return;
+      setState(() {
+        _formError = null;
+        _needsVerification = false;
+        _infoMessage = 'Tautan verifikasi baru telah dikirim ke $identifier.';
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _formError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _formError = 'Gagal mengirim ulang tautan.');
+    } finally {
+      if (mounted) setState(() => _resendingVerification = false);
+    }
   }
 
   Future<void> _handleLogin() async {
@@ -47,13 +94,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() {
       _loading = true;
       _formError = null;
+      _infoMessage = null;
+      _needsVerification = false;
     });
     try {
       await ref.read(authServiceProvider).login(identifier, password);
       if (!mounted) return;
       Navigator.of(context).pushReplacementNamed('/home');
     } on ApiException catch (e) {
-      if (mounted) setState(() => _formError = e.message);
+      final isUnverified =
+          e.fields.containsKey('email') ||
+          e.message.toLowerCase().contains('belum diverifikasi');
+      if (mounted) {
+        setState(() {
+          _formError = e.message;
+          _needsVerification = isUnverified;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _formError = 'Terjadi kesalahan. Coba lagi.');
     } finally {
@@ -142,9 +199,78 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_infoMessage != null) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAF6EE),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFB7DFC4),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    color: Color(0xFF2E7D32),
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _infoMessage!,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: Color(0xFF1B5E20),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
                           // Banner error umum
                           if (_formError != null) ...[
                             AuthErrorBanner(message: _formError!),
+                            if (_needsVerification) ...[
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: _resendingVerification
+                                      ? null
+                                      : _handleResendVerification,
+                                  icon: const Icon(
+                                    Icons.mark_email_read_outlined,
+                                    size: 16,
+                                    color: primaryTerracotta,
+                                  ),
+                                  label: Text(
+                                    _resendingVerification
+                                        ? 'Mengirim ulang...'
+                                        : 'Kirim ulang tautan verifikasi',
+                                    style: const TextStyle(
+                                      color: primaryTerracotta,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 16),
                           ],
 
@@ -267,8 +393,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 28),
 
                     // Don't have an account
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text(
                           'Belum punya akun Pagesy? ',

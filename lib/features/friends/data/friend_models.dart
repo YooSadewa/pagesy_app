@@ -12,6 +12,8 @@ class FriendUser {
   final String id;
   final String name;
   final String username;
+  final String? avatarPath;
+  final int? currentStreak;
   final FriendshipStatus status;
   final int mutualCount;
 
@@ -19,6 +21,8 @@ class FriendUser {
     required this.id,
     required this.name,
     required this.username,
+    this.avatarPath,
+    this.currentStreak,
     this.status = FriendshipStatus.none,
     this.mutualCount = 0,
   });
@@ -32,6 +36,8 @@ class FriendUser {
       id: json['id'].toString(),
       name: json['name'] as String,
       username: json['username'] as String,
+      avatarPath: json['avatar_path'] as String?,
+      currentStreak: (json['current_streak'] as num?)?.toInt(),
       status: status ??
           (rawStatus == null
               ? FriendshipStatus.none
@@ -44,6 +50,8 @@ class FriendUser {
         id: id,
         name: name,
         username: username,
+        avatarPath: avatarPath,
+        currentStreak: currentStreak,
         status: status ?? this.status,
         mutualCount: mutualCount,
       );
@@ -125,11 +133,13 @@ class HeaderInfo {
     required this.username,
     required this.streak,
     this.avatarPath,
+    this.unreadNotificationCount = 0,
   });
 
   final String username;
   final int streak;
   final String? avatarPath;
+  final int unreadNotificationCount;
 }
 
 class FriendBook {
@@ -139,18 +149,31 @@ class FriendBook {
     required this.currentPage,
     this.pageCount,
     this.coverId,
+    this.coverUrl,
   });
 
   final String id;
   final String title;
   final String? coverId;
+  final String? coverUrl;
   final int currentPage;
   final int? pageCount;
+
+  String? get resolvedCoverUrl {
+    final url = coverUrl?.trim() ?? '';
+    if (url.isNotEmpty) return url;
+    final cid = coverId?.trim() ?? '';
+    if (RegExp(r'^\d+$').hasMatch(cid)) {
+      return 'https://covers.openlibrary.org/b/id/$cid-M.jpg';
+    }
+    return null;
+  }
 
   factory FriendBook.fromJson(Map<String, dynamic> json) => FriendBook(
         id: json['id'].toString(),
         title: json['title'] as String,
         coverId: json['cover_id'] as String?,
+        coverUrl: json['cover_url'] as String?,
         currentPage: (json['current_page'] as num).toInt(),
         pageCount: (json['page_count'] as num?)?.toInt(),
       );
@@ -161,6 +184,8 @@ class FriendProfile {
     required this.id,
     required this.name,
     required this.username,
+    this.bio,
+    this.avatarPath,
     required this.currentStreak,
     required this.longestStreak,
     required this.totalBooks,
@@ -174,6 +199,8 @@ class FriendProfile {
   final String id;
   final String name;
   final String username;
+  final String? bio;
+  final String? avatarPath;
   final int currentStreak;
   final int longestStreak;
   final int totalBooks;
@@ -192,6 +219,8 @@ class FriendProfile {
       id: json['id'].toString(),
       name: json['name'] as String,
       username: json['username'] as String,
+      bio: json['bio'] as String?,
+      avatarPath: json['avatar_path'] as String?,
       currentStreak: (json['current_streak'] as num).toInt(),
       longestStreak: (json['longest_streak'] as num).toInt(),
       totalBooks: (json['total_books'] as num).toInt(),

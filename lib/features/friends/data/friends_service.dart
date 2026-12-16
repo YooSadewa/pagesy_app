@@ -19,7 +19,9 @@ class FriendsService {
 
   Future<List<FriendUser>> myFriends() async {
     final r = await _client.query(QueryOptions(
-      document: gql('query { myFriends { id name username } }'),
+      document: gql(
+        'query { myFriends { id name username avatar_path current_streak } }',
+      ),
       fetchPolicy: FetchPolicy.noCache,
     ));
     final list = _unwrap(r, 'myFriends') as List;
@@ -87,17 +89,26 @@ class FriendsService {
     final avatarPath = user['avatarPath'] as String?;
 
     var streak = 0;
+    var unreadNotificationCount = 0;
     try {
       final r = await _client.query(QueryOptions(
         document: gql(r'''
           query {
-            homeData { streak { currentStreak } }
+            homeData {
+              streak { currentStreak }
+              unreadNotificationsCount
+            }
           }'''),
         fetchPolicy: FetchPolicy.noCache,
       ));
-      final s = r.data?['homeData']?['streak'];
+      final home = r.data?['homeData'];
+      final s = home is Map ? home['streak'] : null;
       if (s is Map && s['currentStreak'] != null) {
         streak = (s['currentStreak'] as num).toInt();
+      }
+      if (home is Map && home['unreadNotificationsCount'] != null) {
+        unreadNotificationCount =
+            (home['unreadNotificationsCount'] as num).toInt();
       }
     } catch (_) {
       // streak gagal dimuat: tampilkan 0, header tetap tampil
@@ -107,6 +118,7 @@ class FriendsService {
       username: username,
       streak: streak,
       avatarPath: avatarPath,
+      unreadNotificationCount: unreadNotificationCount,
     );
   }
 
@@ -115,11 +127,11 @@ class FriendsService {
       document: gql(r'''
         query($id: ID!) {
           friendProfile(user_id: $id) {
-            id name username
+            id name username bio avatar_path
             current_streak longest_streak
             total_books completed_books mutual_books my_books
-            reading { id title cover_id current_page page_count }
-            favorites { id title cover_id current_page page_count }
+            reading { id title cover_id cover_url current_page page_count }
+            favorites { id title cover_id cover_url current_page page_count }
           }
         }'''),
       variables: {'id': userId},

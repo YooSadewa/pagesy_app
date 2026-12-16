@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+import 'package:pagesy_frontend/core/widgets/app_skeleton.dart';
 import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 
 import '../../../profile/data/profile_repository.dart';
@@ -455,10 +456,10 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
                 ),
               ),
               if (_isLoading)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
+                const SliverToBoxAdapter(
+                  child: BookListSkeleton(
+                    itemCount: 4,
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, 24),
                   ),
                 )
               else if (_errorMessage != null)

@@ -220,6 +220,7 @@ class BookRepository {
       \$subject: String
       \$subject_id: ID
       \$language: String
+      \$reading_status: String
       \$sort: BookSearchSort
       \$page: Int
       \$per_page: Int
@@ -229,6 +230,7 @@ class BookRepository {
         subject: \$subject
         subject_id: \$subject_id
         language: \$language
+        reading_status: \$reading_status
         sort: \$sort
         page: \$page
         per_page: \$per_page
@@ -254,6 +256,7 @@ class BookRepository {
       \$subject: String
       \$subject_id: ID
       \$language: String
+      \$reading_status: String
       \$sort: BookSearchSort
       \$page: Int
       \$per_page: Int
@@ -264,6 +267,7 @@ class BookRepository {
         subject: \$subject
         subject_id: \$subject_id
         language: \$language
+        reading_status: \$reading_status
         sort: \$sort
         page: \$page
         per_page: \$per_page
@@ -351,6 +355,7 @@ class BookRepository {
     String? subject,
     String? subjectId,
     String? language,
+    String? readingStatus,
     BookSearchSort sort = BookSearchSort.relevance,
     int page = 1,
     int perPage = 10,
@@ -363,6 +368,7 @@ class BookRepository {
           subject: subject,
           subjectId: subjectId,
           language: language,
+          readingStatus: readingStatus,
           sort: sort,
           page: page,
           perPage: perPage,
@@ -379,6 +385,7 @@ class BookRepository {
     String? subject,
     String? subjectId,
     String? language,
+    String? readingStatus,
     BookSearchSort sort = BookSearchSort.relevance,
     int page = 1,
     int perPage = 10,
@@ -389,6 +396,7 @@ class BookRepository {
       subject: subject,
       subjectId: subjectId,
       language: language,
+      readingStatus: readingStatus,
       sort: sort,
       page: page,
       perPage: perPage,
@@ -522,6 +530,7 @@ class BookRepository {
     String? subject,
     String? subjectId,
     String? language,
+    String? readingStatus,
     required BookSearchSort sort,
     required int page,
     required int perPage,
@@ -530,6 +539,7 @@ class BookRepository {
     final cleanSubject = subject?.trim();
     final cleanSubjectId = subjectId?.trim();
     final cleanLanguage = language?.trim();
+    final cleanStatus = readingStatus?.trim().toUpperCase();
 
     return <String, dynamic>{
       if (cleanQuery != null && cleanQuery.isNotEmpty) 'query': cleanQuery,
@@ -539,6 +549,8 @@ class BookRepository {
         'subject_id': cleanSubjectId,
       if (cleanLanguage != null && cleanLanguage.isNotEmpty)
         'language': cleanLanguage,
+      if (cleanStatus != null && cleanStatus.isNotEmpty)
+        'reading_status': cleanStatus,
       'sort': sort.apiValue,
       'page': page,
       'per_page': perPage,

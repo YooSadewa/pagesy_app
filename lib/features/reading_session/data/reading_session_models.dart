@@ -58,6 +58,10 @@ class ReadingSession {
   final int elapsedSeconds;
   final int pagesRead;
   final double minutesPerPage;
+  final DateTime? startTime;
+  final DateTime? endTime;
+  final bool isExcludedStats;
+  final String? anomalyReason;
   final String bookId;
   final String bookTitle;
   final String bookAuthor;
@@ -75,6 +79,10 @@ class ReadingSession {
     required this.elapsedSeconds,
     required this.pagesRead,
     required this.minutesPerPage,
+    this.startTime,
+    this.endTime,
+    this.isExcludedStats = false,
+    this.anomalyReason,
     required this.bookId,
     required this.bookTitle,
     required this.bookAuthor,
@@ -84,7 +92,7 @@ class ReadingSession {
 
   factory ReadingSession.fromJson(Map<String, dynamic> json) {
     final book = json['book'] as Map<String, dynamic>;
-    final authors = (book['authors'] as List)
+    final authors = (book['authors'] as List? ?? [])
         .map((a) => (a as Map<String, dynamic>)['author_name'] as String)
         .toList();
 
@@ -96,6 +104,14 @@ class ReadingSession {
       elapsedSeconds: json['elapsed_seconds'] as int,
       pagesRead: json['pages_read'] as int,
       minutesPerPage: (json['minutes_per_page'] as num).toDouble(),
+      startTime: json['start_time'] != null
+          ? DateTime.tryParse(json['start_time'].toString())
+          : null,
+      endTime: json['end_time'] != null
+          ? DateTime.tryParse(json['end_time'].toString())
+          : null,
+      isExcludedStats: json['is_excluded_stats'] == true,
+      anomalyReason: json['anomaly_reason'] as String?,
       bookId: book['id'].toString(),
       bookTitle: book['title'] as String,
       bookAuthor: authors.join(', '),
@@ -151,6 +167,12 @@ class ReadingSessionSummary {
   final double minutesPerPage;
   final int suggestedEndPage;
   final bool bookCompleted;
+  final double avgDurationMinutes;
+  final double avgPagesRead;
+  final double avgMinutesPerPage;
+  final String comparisonMessage;
+  final bool isOfflinePending;
+  final String? clientSessionUuid;
   final ReadingStreak? streak;
   final ReadingStreakProgress streakProgress;
 
@@ -162,6 +184,12 @@ class ReadingSessionSummary {
     required this.minutesPerPage,
     required this.suggestedEndPage,
     required this.bookCompleted,
+    this.avgDurationMinutes = 0.0,
+    this.avgPagesRead = 0.0,
+    this.avgMinutesPerPage = 0.0,
+    this.comparisonMessage = '',
+    this.isOfflinePending = false,
+    this.clientSessionUuid,
     required this.streak,
     required this.streakProgress,
   });
@@ -176,10 +204,65 @@ class ReadingSessionSummary {
       minutesPerPage: (json['minutes_per_page'] as num).toDouble(),
       suggestedEndPage: json['suggested_end_page'] as int,
       bookCompleted: json['book_completed'] as bool,
+      avgDurationMinutes:
+          (json['avg_duration_minutes'] as num?)?.toDouble() ?? 0.0,
+      avgPagesRead: (json['avg_pages_read'] as num?)?.toDouble() ?? 0.0,
+      avgMinutesPerPage:
+          (json['avg_minutes_per_page'] as num?)?.toDouble() ?? 0.0,
+      comparisonMessage: (json['comparison_message'] as String?) ?? '',
       streak: streak == null ? null : ReadingStreak.fromJson(streak),
       streakProgress: ReadingStreakProgress.fromJson(
         json['streak_progress'] as Map<String, dynamic>,
       ),
+    );
+  }
+}
+
+class ReadingSessionPaginatorInfo {
+  final int total;
+  final int currentPage;
+  final int lastPage;
+  final int perPage;
+  final bool hasMorePages;
+
+  const ReadingSessionPaginatorInfo({
+    required this.total,
+    required this.currentPage,
+    required this.lastPage,
+    required this.perPage,
+    required this.hasMorePages,
+  });
+
+  factory ReadingSessionPaginatorInfo.fromJson(Map<String, dynamic> json) {
+    return ReadingSessionPaginatorInfo(
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      currentPage: (json['current_page'] as num?)?.toInt() ?? 1,
+      lastPage: (json['last_page'] as num?)?.toInt() ?? 1,
+      perPage: (json['per_page'] as num?)?.toInt() ?? 20,
+      hasMorePages: json['has_more_pages'] == true,
+    );
+  }
+}
+
+class ReadingSessionHistoryResult {
+  final List<ReadingSession> items;
+  final ReadingSessionPaginatorInfo paginatorInfo;
+
+  const ReadingSessionHistoryResult({
+    required this.items,
+    required this.paginatorInfo,
+  });
+
+  factory ReadingSessionHistoryResult.fromJson(Map<String, dynamic> json) {
+    final list = (json['data'] as List? ?? [])
+        .map((e) => ReadingSession.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final pageMap = Map<String, dynamic>.from(
+      (json['paginatorInfo'] as Map?) ?? const {},
+    );
+    return ReadingSessionHistoryResult(
+      items: list,
+      paginatorInfo: ReadingSessionPaginatorInfo.fromJson(pageMap),
     );
   }
 }

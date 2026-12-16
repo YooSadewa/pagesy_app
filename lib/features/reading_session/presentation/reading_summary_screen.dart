@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../core/error/app_exception.dart';
+import '../../home/data/home_service.dart';
 import '../../home/presentation/home_screen.dart';
+import '../../profile/data/profile_repository.dart';
+import '../data/offline_reading_queue_service.dart';
 import '../data/reading_session_manager.dart';
 import '../data/reading_session_models.dart';
 import '../data/reading_session_repository.dart';
@@ -22,6 +25,8 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
   late final TextEditingController _pageController = TextEditingController(
     text: widget.summary.suggestedEndPage.toString(),
   );
+  late final String _offlineUuid =
+      widget.summary.clientSessionUuid ?? generateClientSessionUuid();
   bool _saving = false;
 
   ReadingSession get _session => widget.summary.session;
@@ -66,12 +71,51 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
     }
 
     setState(() => _saving = true);
+    final endTime = _session.endTime ?? DateTime.now();
+    final duration = _session.elapsedSeconds;
+    final startTime =
+        _session.startTime ?? endTime.subtract(Duration(seconds: duration));
+
     try {
-      final result = await ref
-          .read(readingSessionRepositoryProvider)
-          .complete(_session.id, endPage);
+      final repo = ref.read(readingSessionRepositoryProvider);
+      final result = widget.summary.isOfflinePending
+          ? await repo.syncOffline(
+              clientSessionUuid: _offlineUuid,
+              bookId: _session.bookId,
+              startTime: startTime,
+              endTime: endTime,
+              durationSeconds: duration,
+              startPage: _session.startPage,
+              endPage: endPage,
+            )
+          : await repo.complete(_session.id, endPage);
       ReadingSessionManager.instance.syncFromSummary(result);
+      await ref.read(offlineReadingQueueServiceProvider).clearActiveSnapshot();
+      ref.invalidate(homeDataProvider);
+      ref.invalidate(profileOverviewProvider(null));
       if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } on NetworkException {
+      final queue = ref.read(offlineReadingQueueServiceProvider);
+      await queue.enqueueSyncOfflineSession(
+        clientSessionUuid: _offlineUuid,
+        bookId: _session.bookId,
+        startTime: startTime,
+        endTime: endTime,
+        durationSeconds: duration,
+        startPage: _session.startPage,
+        endPage: endPage,
+        relatedSessionId: widget.summary.isOfflinePending ? null : _session.id,
+      );
+      await queue.clearActiveSnapshot();
+      if (!mounted) return;
+      _showMessage(
+        'Koneksi terputus. Sesi tersimpan lokal & akan disinkronkan otomatis saat online.',
+      );
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => const HomeScreen()),
@@ -88,7 +132,16 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await ref.read(readingSessionRepositoryProvider).reopen(_session.id);
+      if (!widget.summary.isOfflinePending) {
+        await ref.read(readingSessionRepositoryProvider).reopen(_session.id);
+      }
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } on NetworkException {
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
@@ -447,6 +500,57 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
             ],
           ),
         ),
+        if (widget.summary.comparisonMessage.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.streakGreenBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.streakGreen.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.insights_rounded,
+                  size: 16,
+                  color: AppColors.streakGreen,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.summary.comparisonMessage,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.streakGreen,
+                        ),
+                      ),
+                      if (widget.summary.avgDurationMinutes > 0 ||
+                          widget.summary.avgPagesRead > 0) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Rata-ratamu: ${widget.summary.avgDurationMinutes.toStringAsFixed(1)} mnt/sesi • ${widget.summary.avgPagesRead.toStringAsFixed(1)} hal/sesi',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

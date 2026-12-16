@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+import 'package:pagesy_frontend/core/widgets/app_skeleton.dart';
 import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 
 import '../../data/book_model.dart';
@@ -30,6 +31,7 @@ class _RecommendationBooksScreenState
   final Set<int> _bookmarkedIds = <int>{};
   final Set<int> _togglingBookmarkIds = <int>{};
 
+  late RecommendationType _selectedType;
   List<BookModel> _books = const [];
   SearchPaginatorInfo _paginatorInfo = const SearchPaginatorInfo();
   bool _isLoading = true;
@@ -40,6 +42,7 @@ class _RecommendationBooksScreenState
   @override
   void initState() {
     super.initState();
+    _selectedType = widget.type;
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -86,7 +89,7 @@ class _RecommendationBooksScreenState
       final response = await ref
           .read(bookRepositoryProvider)
           .getRecommendationList(
-            type: widget.type,
+            type: _selectedType,
             page: nextPage,
             perPage: _perPage,
           );
@@ -273,7 +276,7 @@ class _RecommendationBooksScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.type.title,
+              _selectedType.title,
               style: const TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
@@ -283,7 +286,7 @@ class _RecommendationBooksScreenState
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              widget.type.subtitle,
+              _selectedType.subtitle,
               style: const TextStyle(
                 fontSize: 11.5,
                 color: AppColors.textSecondary,
@@ -294,16 +297,70 @@ class _RecommendationBooksScreenState
           ],
         ),
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          _buildCategoryTabs(),
+          Expanded(child: _buildBody()),
+        ],
+      ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.home),
+    );
+  }
+
+  Widget _buildCategoryTabs() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      decoration: const BoxDecoration(
+        color: AppColors.background,
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final type in RecommendationType.values) ...[
+              if (type != RecommendationType.values.first)
+                const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text(
+                  type.chipLabel,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _selectedType == type
+                        ? Colors.white
+                        : AppColors.textSecondary,
+                  ),
+                ),
+                selected: _selectedType == type,
+                selectedColor: AppColors.primary,
+                backgroundColor: AppColors.cardBackground,
+                side: BorderSide(
+                  color: _selectedType == type
+                      ? AppColors.primary
+                      : AppColors.border,
+                ),
+                showCheckmark: false,
+                onSelected: (selected) {
+                  if (!selected || _selectedType == type) return;
+                  setState(() {
+                    _selectedType = type;
+                    _books = const [];
+                    _paginatorInfo = const SearchPaginatorInfo();
+                  });
+                  _loadRecommendations(resetPage: true);
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildBody() {
     if (_isLoading && _books.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const BookGridSkeleton(itemCount: 6);
     }
 
     if (_errorMessage != null && _books.isEmpty) {
@@ -382,11 +439,10 @@ class _RecommendationBooksScreenState
           ),
           if (_isLoadingMore)
             const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: 24),
-                child: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ),
+              child: BookGridSkeleton(
+                itemCount: 2,
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
+                shrinkWrap: true,
               ),
             ),
         ],

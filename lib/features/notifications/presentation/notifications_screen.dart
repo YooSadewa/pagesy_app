@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
 import '../../home/data/home_service.dart';
 import '../../profile/data/profile_repository.dart';
@@ -136,8 +137,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ],
       ),
       body: asyncList.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+        loading: () => const ListCardSkeletonList(
+          itemCount: 6,
+          withAvatar: false,
         ),
         error: (err, _) => Center(
           child: Padding(

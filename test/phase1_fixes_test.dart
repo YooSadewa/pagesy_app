@@ -45,6 +45,7 @@ class _FakeHttpClient extends http.BaseClient {
         'data': {
           'homeData': {
             'streak': {'currentStreak': 7},
+            'unreadNotificationsCount': 4,
           },
         },
       };
@@ -197,6 +198,7 @@ void main() {
 
       expect(info.username, 'budi');
       expect(info.streak, 7);
+      expect(info.unreadNotificationCount, 4);
       expect(fakeHttp.requests.length, 2);
       final homeQuery = fakeHttp.requests[1]['query'] as String;
       expect(homeQuery, contains('homeData'));

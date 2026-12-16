@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../data/reading_goal_model.dart';
 import '../data/reading_goal_repository.dart';
 
@@ -355,7 +356,7 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
         ],
       ),
       body: goalsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const FormSectionSkeleton(),
         error: (err, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

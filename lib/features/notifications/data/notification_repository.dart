@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../../../core/network/graphql_client.dart';
+import '../../../core/utils/timezone_helper.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
 
 class UserNotificationItem {
@@ -244,12 +245,14 @@ class NotificationRepository {
   }
 
   Future<ReviveStreakResult> reviveStreak({
-    String timezone = 'Asia/Jakarta',
+    String? timezone,
   }) async {
+    final resolvedTimezone =
+        timezone ?? DeviceTimezoneResolver.currentTimezone();
     final result = await _client.mutate(
       MutationOptions(
         document: gql(_reviveStreakMutation),
-        variables: {'timezone': timezone},
+        variables: {'timezone': resolvedTimezone},
         fetchPolicy: FetchPolicy.noCache,
       ),
     );

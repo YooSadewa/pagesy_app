@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/navigation/app_navigation.dart';
+import '../../../core/utils/timezone_helper.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../data/offline_reading_queue_service.dart';
 import '../data/reading_session_models.dart';
 import '../data/reading_session_repository.dart';
 import 'reading_summary_screen.dart';
@@ -27,9 +30,13 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   bool _loading = true;
   bool _busy = false;
   Timer? _ticker;
+  String _clientSessionUuid = generateClientSessionUuid();
 
   ReadingSessionRepository get _repo =>
       ref.read(readingSessionRepositoryProvider);
+
+  OfflineReadingQueueService get _offlineQueue =>
+      ref.read(offlineReadingQueueServiceProvider);
 
   @override
   void initState() {
@@ -48,12 +55,33 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     super.dispose();
   }
 
+  Future<void> _persistSnapshot(ReadingSession session) async {
+    await _offlineQueue.saveActiveSnapshot(
+      OfflineActiveSessionSnapshot(
+        sessionId: session.id,
+        clientSessionUuid: _clientSessionUuid,
+        bookId: session.bookId,
+        bookTitle: session.bookTitle,
+        bookAuthor: session.bookAuthor,
+        coverUrl: session.coverUrl,
+        pageCount: session.pageCount,
+        startPage: session.startPage,
+        state: session.state,
+        elapsedSeconds: session.liveElapsedSeconds,
+        startTime: session.startTime ?? DateTime.now(),
+        savedAt: DateTime.now(),
+        timezone: DeviceTimezoneResolver.currentTimezone(),
+      ),
+    );
+  }
+
   Future<void> _load({bool autoStart = true}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
+      unawaited(_offlineQueue.syncPendingActions());
       var payload = await _repo.fetchActive();
       final existing = payload.session;
 
@@ -73,9 +101,40 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
         return;
       }
 
+      if (payload.session != null) {
+        await _persistSnapshot(payload.session!);
+      }
+
       if (!mounted) return;
       setState(() {
         _payload = payload;
+        _loading = false;
+      });
+    } on NetworkException catch (e) {
+      final snapshot = await _offlineQueue.loadActiveSnapshot();
+      if (snapshot != null &&
+          (widget.bookId == null || snapshot.bookId == widget.bookId)) {
+        _clientSessionUuid = snapshot.clientSessionUuid;
+        if (!mounted) return;
+        setState(() {
+          _payload = ActiveReadingSessionPayload(
+            session: snapshot.toReadingSession(),
+            streakProgress: const ReadingStreakProgress(
+              todayDurationSeconds: 0,
+              streakThresholdSeconds: 600,
+              isStreakSafe: false,
+              secondsToStreak: 600,
+              progressPercentage: 0,
+            ),
+          );
+          _loading = false;
+        });
+        _showMessage('Koneksi terputus. Melanjutkan sesi tersimpan lokal.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
         _loading = false;
       });
     } on AppException catch (e) {
@@ -101,15 +160,101 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   }
 
   void _togglePause() => _runAction((session) async {
-    final payload = session.state == ReadingSessionState.paused
-        ? await _repo.resume(session.id)
-        : await _repo.pause(session.id);
-    if (mounted) setState(() => _payload = payload);
+    final isResuming = session.state == ReadingSessionState.paused;
+    try {
+      final payload = isResuming
+          ? await _repo.resume(session.id)
+          : await _repo.pause(session.id);
+      if (payload.session != null) {
+        await _persistSnapshot(payload.session!);
+      }
+      if (mounted) setState(() => _payload = payload);
+    } on NetworkException {
+      final nextState = isResuming
+          ? ReadingSessionState.active
+          : ReadingSessionState.paused;
+      final localSession = ReadingSession(
+        id: session.id,
+        state: nextState,
+        startPage: session.startPage,
+        endPage: session.endPage,
+        elapsedSeconds: session.liveElapsedSeconds,
+        pagesRead: session.pagesRead,
+        minutesPerPage: session.minutesPerPage,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        isExcludedStats: session.isExcludedStats,
+        anomalyReason: session.anomalyReason,
+        bookId: session.bookId,
+        bookTitle: session.bookTitle,
+        bookAuthor: session.bookAuthor,
+        coverUrl: session.coverUrl,
+        pageCount: session.pageCount,
+      );
+      await _persistSnapshot(localSession);
+      if (isResuming) {
+        await _offlineQueue.enqueueResume(session.id);
+      } else {
+        await _offlineQueue.enqueuePause(session.id);
+      }
+      if (mounted) {
+        setState(() {
+          _payload = ActiveReadingSessionPayload(
+            session: localSession,
+            streakProgress: _payload!.streakProgress,
+          );
+        });
+      }
+      _showMessage(
+        'Koneksi terputus. Perubahan sesi disimpan lokal & akan disinkronkan saat online.',
+      );
+    }
   });
 
   void _finish() => _runAction((session) async {
-    final summary = await _repo.finish(session.id);
-    _openSummary(summary);
+    try {
+      final summary = await _repo.finish(session.id);
+      _openSummary(summary);
+    } on NetworkException {
+      final elapsed = session.liveElapsedSeconds;
+      if (elapsed < 10) {
+        _showMessage('Durasi membaca minimal 10 detik sebelum disimpan.');
+        return;
+      }
+      final now = DateTime.now();
+      final offlineSession = ReadingSession(
+        id: session.id,
+        state: ReadingSessionState.pendingSummary,
+        startPage: session.startPage,
+        endPage: session.endPage,
+        elapsedSeconds: elapsed,
+        pagesRead: 0,
+        minutesPerPage: 0,
+        startTime: session.startTime ?? now.subtract(Duration(seconds: elapsed)),
+        endTime: now,
+        bookId: session.bookId,
+        bookTitle: session.bookTitle,
+        bookAuthor: session.bookAuthor,
+        coverUrl: session.coverUrl,
+        pageCount: session.pageCount,
+      );
+      await _persistSnapshot(offlineSession);
+      _openSummary(
+        ReadingSessionSummary(
+          session: offlineSession,
+          userName: 'Pembaca',
+          durationMinutes: (elapsed / 60).round(),
+          pagesRead: 0,
+          minutesPerPage: 0,
+          suggestedEndPage: session.startPage,
+          bookCompleted: false,
+          isOfflinePending: true,
+          clientSessionUuid: _clientSessionUuid,
+          streak: null,
+          streakProgress: _payload!.streakProgress.withLiveSeconds(elapsed),
+        ),
+      );
+    }
   });
 
   void _cancel() => _runAction((session) async {
@@ -132,6 +277,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     );
     if (confirmed != true) return;
     await _repo.cancel(session.id);
+    await _offlineQueue.clearActiveSnapshot();
     if (!mounted) return;
     // Jangan auto-mulai sesi baru setelah dibatalkan; kembali ke halaman asal bila ada.
     if (widget.bookId != null && Navigator.canPop(context)) {
@@ -166,7 +312,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const ReadingSessionSkeleton()
             : _error != null
             ? _buildMessage(_error!, actionLabel: 'Coba Lagi', onAction: _load)
             : session == null

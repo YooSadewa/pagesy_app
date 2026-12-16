@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_skeleton.dart';
+import '../../books/presentation/widgets/book_cover_image.dart';
 import '../data/friend_models.dart';
 import '../data/friends_service.dart';
 import 'friends_providers.dart';
@@ -126,7 +129,7 @@ class FriendProfileScreen extends ConsumerWidget {
         ],
       ),
       body: profileAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const FriendProfileSkeleton(),
         error: (e, _) => Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -180,17 +183,34 @@ class FriendProfileScreen extends ConsumerWidget {
                         shape: BoxShape.circle,
                         border: Border.all(color: const Color(0xFFC05621), width: 2),
                       ),
-                      child: CircleAvatar(
-                        radius: 47,
-                        backgroundColor: const Color(0xFFF3D5C5),
-                        child: Text(
-                          friend['avatar'],
-                          style: const TextStyle(
-                            fontSize: 32,
-                            color: Color(0xFF8B4513),
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                      child: Builder(
+                        builder: (_) {
+                          final avatarUrl =
+                              AppHeader.resolveAvatarUrl(p.avatarPath);
+                          final initials = Text(
+                            friend['avatar'] ?? '?',
+                            style: const TextStyle(
+                              fontSize: 32,
+                              color: Color(0xFF8B4513),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          );
+                          return CircleAvatar(
+                            radius: 47,
+                            backgroundColor: const Color(0xFFF3D5C5),
+                            child: (avatarUrl != null && avatarUrl.isNotEmpty)
+                                ? ClipOval(
+                                    child: Image.network(
+                                      avatarUrl,
+                                      width: 94,
+                                      height: 94,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => initials,
+                                    ),
+                                  )
+                                : initials,
+                          );
+                        },
                       ),
                     ),
                     if (hasStreak)
@@ -211,6 +231,18 @@ class FriendProfileScreen extends ConsumerWidget {
                   '@${p.username}',
                   style: const TextStyle(fontSize: 13, color: Color(0xFFC05621), fontWeight: FontWeight.w500),
                 ),
+                if (p.bio != null && p.bio!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    p.bio!.trim(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: Colors.grey[700],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
@@ -389,7 +421,7 @@ class FriendProfileScreen extends ConsumerWidget {
                 scrollDirection: Axis.horizontal,
                 itemCount: p.favorites.length,
                 separatorBuilder: (context, index) => const SizedBox(width: 12),
-                itemBuilder: (_, i) => _buildBookCard(p.favorites[i].title),
+                itemBuilder: (_, i) => _buildBookCard(p.favorites[i]),
               ),
             ),
         ],
@@ -428,13 +460,12 @@ class FriendProfileScreen extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Container(
+          BookCoverImage(
+            imageUrl: b.resolvedCoverUrl,
             width: 60,
             height: 80,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(8),
-            ),
+            borderRadius: BorderRadius.circular(8),
+            fallbackTitle: b.title,
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -472,7 +503,7 @@ class FriendProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBookCard(String title) {
+  Widget _buildBookCard(FriendBook b) {
     return Container(
       width: 110,
       padding: const EdgeInsets.all(8),
@@ -485,15 +516,15 @@ class FriendProfileScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(8),
-              ),
+            child: BookCoverImage(
+              imageUrl: b.resolvedCoverUrl,
+              width: double.infinity,
+              borderRadius: BorderRadius.circular(8),
+              fallbackTitle: b.title,
             ),
           ),
           const SizedBox(height: 8),
-          Text(title,
+          Text(b.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),

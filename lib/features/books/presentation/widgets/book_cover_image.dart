@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/app_skeleton.dart';
 
 class BookCoverImage extends StatelessWidget {
   final String? imageUrl;
@@ -34,18 +35,14 @@ class BookCoverImage extends StatelessWidget {
         fit: fit,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
-          return Container(
+          return SizedBox(
             width: width,
             height: height,
-            color: const Color(0xFFEFE8E1),
-            child: const Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.primary,
-                ),
+            child: AppSkeletonScope(
+              child: SkeletonBox(
+                width: width,
+                height: height ?? double.infinity,
+                borderRadius: 0,
               ),
             ),
           );

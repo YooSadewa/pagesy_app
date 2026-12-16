@@ -2,17 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/data/auth_service.dart';
 import '../../auth/presentation/login_screen.dart';
+import '../../home/presentation/home_screen.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   static const int _totalFrames = 27;
   static const Color _splashBgColor = Color(0xFFF8EEE3);
@@ -21,6 +24,7 @@ class _SplashScreenState extends State<SplashScreen>
   static const Duration _transitionDuration = Duration(milliseconds: 600);
 
   late final AnimationController _controller;
+  Future<bool>? _sessionCheckFuture;
   int _currentFrame = 1;
   bool _isNavigating = false;
 
@@ -54,6 +58,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _precacheAndStart() async {
+    _sessionCheckFuture ??= ref
+        .read(authServiceProvider)
+        .hasValidSession()
+        .catchError((_) => false);
+
     final futures = <Future<void>>[];
     for (int i = 1; i <= _totalFrames; i++) {
       final frameStr = i.toString().padLeft(2, '0');
@@ -79,18 +88,27 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _onAnimationCompleted() async {
     // Keep final state with logo visible for a pleasant moment
     await Future.delayed(_pauseAfterComplete);
-    _navigateToNext();
+    await _navigateToNext();
   }
 
-  void _navigateToNext() {
+  Future<void> _navigateToNext() async {
     if (!mounted || _isNavigating) return;
     _isNavigating = true;
 
+    final hasSession =
+        await (_sessionCheckFuture ??
+            ref
+                .read(authServiceProvider)
+                .hasValidSession()
+                .catchError((_) => false));
+
+    if (!mounted) return;
+
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        settings: const RouteSettings(name: '/login'),
+        settings: RouteSettings(name: hasSession ? '/home' : '/login'),
         pageBuilder: (context, animation, secondaryAnimation) =>
-            const LoginScreen(),
+            hasSession ? const HomeScreen() : const LoginScreen(),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);
         },

@@ -5,6 +5,57 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 import 'package:pagesy_frontend/features/books/data/book_model.dart';
 import 'package:pagesy_frontend/features/books/data/book_repository.dart';
 import 'package:pagesy_frontend/features/books/presentation/pages/book_search_screen.dart';
+import 'package:pagesy_frontend/features/home/data/home_service.dart';
+import 'package:pagesy_frontend/features/reading_session/data/reading_session_models.dart';
+import 'package:pagesy_frontend/features/reading_session/data/reading_session_repository.dart';
+import 'package:pagesy_frontend/features/reading_session/presentation/reading_session_screen.dart';
+
+class _FakeSessionRepoForSearch extends ReadingSessionRepository {
+  _FakeSessionRepoForSearch()
+      : super(
+          GraphQLClient(
+            link: HttpLink('http://localhost/pagesy'),
+            cache: GraphQLCache(store: InMemoryStore()),
+          ),
+        );
+
+  String? startedBookId;
+
+  ReadingStreakProgress get _progress => const ReadingStreakProgress(
+        todayDurationSeconds: 0,
+        streakThresholdSeconds: 600,
+        isStreakSafe: false,
+        secondsToStreak: 600,
+        progressPercentage: 0,
+      );
+
+  @override
+  Future<ActiveReadingSessionPayload> fetchActive() async {
+    return ActiveReadingSessionPayload(session: null, streakProgress: _progress);
+  }
+
+  @override
+  Future<ActiveReadingSessionPayload> start(String bookId) async {
+    startedBookId = bookId;
+    return ActiveReadingSessionPayload(
+      session: ReadingSession(
+        id: '99',
+        state: ReadingSessionState.active,
+        startPage: 0,
+        endPage: null,
+        elapsedSeconds: 0,
+        pagesRead: 0,
+        minutesPerPage: 0,
+        bookId: bookId,
+        bookTitle: 'Sapiens',
+        bookAuthor: 'Yuval Noah Harari',
+        coverUrl: null,
+        pageCount: 512,
+      ),
+      streakProgress: _progress,
+    );
+  }
+}
 
 class _FakeBookRepository extends BookRepository {
   _FakeBookRepository()
@@ -19,6 +70,7 @@ class _FakeBookRepository extends BookRepository {
   bool lastForceRemote = false;
   String? lastQuery;
   String? lastSubjectId;
+  String? lastReadingStatus;
   BookSearchSort? lastSort;
 
   @override
@@ -39,6 +91,7 @@ class _FakeBookRepository extends BookRepository {
     String? subject,
     String? subjectId,
     String? language,
+    String? readingStatus,
     BookSearchSort sort = BookSearchSort.relevance,
     int page = 1,
     int perPage = 10,
@@ -46,6 +99,7 @@ class _FakeBookRepository extends BookRepository {
     calls.add('searchBooks');
     lastQuery = query;
     lastSubjectId = subjectId;
+    lastReadingStatus = readingStatus;
     lastSort = sort;
 
     return SearchBooksResult(
@@ -90,6 +144,7 @@ class _FakeBookRepository extends BookRepository {
     String? subject,
     String? subjectId,
     String? language,
+    String? readingStatus,
     BookSearchSort sort = BookSearchSort.relevance,
     int page = 1,
     int perPage = 10,
@@ -98,6 +153,7 @@ class _FakeBookRepository extends BookRepository {
     calls.add('searchAndCacheBooks');
     lastQuery = query;
     lastSubjectId = subjectId;
+    lastReadingStatus = readingStatus;
     lastSort = sort;
     lastForceRemote = forceRemote;
 
@@ -175,6 +231,7 @@ class _EmptyThenSuccessRepository extends _FakeBookRepository {
     String? subject,
     String? subjectId,
     String? language,
+    String? readingStatus,
     BookSearchSort sort = BookSearchSort.relevance,
     int page = 1,
     int perPage = 10,
@@ -229,6 +286,12 @@ void main() {
     expect(book.userBook?.currentPage, 142);
   });
 
+  Map<String, dynamic> fakeHomeData() => <String, dynamic>{
+    'user': {'id': '1', 'name': 'Budi', 'username': 'budi', 'avatarPath': null},
+    'streak': {'currentStreak': 4},
+    'unreadNotificationsCount': 2,
+  };
+
   testWidgets('SearchScreen memuat rekomendasi dan menjalankan pencarian tanpa chips/discovery', (tester) async {
     final fakeRepo = _FakeBookRepository();
 
@@ -236,6 +299,7 @@ void main() {
       ProviderScope(
         overrides: [
           bookRepositoryProvider.overrideWithValue(fakeRepo),
+          homeDataProvider.overrideWith((ref) async => fakeHomeData()),
         ],
         child: const MaterialApp(
           home: SearchScreen(),
@@ -244,6 +308,10 @@ void main() {
     );
 
     await tester.pumpAndSettle();
+
+    expect(find.text('Halo, budi'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
 
     expect(fakeRepo.calls, isNot(contains('subjects')));
     expect(fakeRepo.calls, contains('recommendedBooks'));
@@ -271,6 +339,7 @@ void main() {
       ProviderScope(
         overrides: [
           bookRepositoryProvider.overrideWithValue(repo),
+          homeDataProvider.overrideWith((ref) async => fakeHomeData()),
         ],
         child: const MaterialApp(
           home: SearchScreen(),
@@ -294,5 +363,70 @@ void main() {
     expect(find.text('Waktu pencarian habis. Silakan muat ulang.'), findsNothing);
     expect(find.text('Buku Tidak Ditemukan'), findsOneWidget);
     expect(find.text('Muat Ulang'), findsOneWidget);
+  });
+
+  testWidgets('SearchScreen mendukung filter Kategori, Status Baca, Urutkan, dan hint penulis', (tester) async {
+    final fakeRepo = _FakeBookRepository();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookRepositoryProvider.overrideWithValue(fakeRepo),
+          homeDataProvider.overrideWith((ref) async => fakeHomeData()),
+        ],
+        child: const MaterialApp(home: SearchScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cari judul buku atau nama penulis...'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.calls, contains('subjects'));
+    expect(find.text('Sejarah'), findsWidgets);
+    expect(find.text('Sedang Dibaca'), findsOneWidget);
+
+    await tester.tap(find.text('Sejarah').last);
+    await tester.tap(find.text('Sedang Dibaca'));
+    await tester.tap(find.text('Rating Tertinggi'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Terapkan'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.calls, contains('searchBooks'));
+    expect(fakeRepo.lastSubjectId, '10');
+    expect(fakeRepo.lastReadingStatus, 'READING');
+    expect(fakeRepo.lastSort, BookSearchSort.highestRating);
+    expect(find.text('Kategori: Sejarah'), findsOneWidget);
+    expect(find.text('Status: Sedang Dibaca'), findsOneWidget);
+  });
+
+  testWidgets('SearchScreen tombol Mulai Baca menavigasi ke SessionScreen', (tester) async {
+    final fakeRepo = _FakeBookRepository();
+    final fakeSessionRepo = _FakeSessionRepoForSearch();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookRepositoryProvider.overrideWithValue(fakeRepo),
+          homeDataProvider.overrideWith((ref) async => fakeHomeData()),
+          readingSessionRepositoryProvider.overrideWithValue(fakeSessionRepo),
+        ],
+        child: const MaterialApp(home: SearchScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final startButton = find.text('Mulai Baca').first;
+    await tester.ensureVisible(startButton);
+    await tester.tap(startButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(SessionScreen), findsOneWidget);
+    expect(fakeSessionRepo.startedBookId, '1');
   });
 }

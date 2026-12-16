@@ -6,9 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
 import 'package:pagesy_frontend/core/navigation/app_navigation.dart';
 import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
+import 'package:pagesy_frontend/core/widgets/app_header.dart';
+import 'package:pagesy_frontend/core/widgets/app_skeleton.dart';
 import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
+import 'package:pagesy_frontend/features/home/data/home_service.dart';
 import 'package:pagesy_frontend/features/notifications/presentation/notifications_screen.dart';
 import 'package:pagesy_frontend/features/reading_session/data/reading_session_manager.dart';
+import 'package:pagesy_frontend/features/reading_session/presentation/reading_session_screen.dart';
 
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
@@ -29,6 +33,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Timer? _debounce;
 
   BookSearchSort _selectedSort = BookSearchSort.relevance;
+  String? _selectedSubjectId;
+  String? _selectedSubjectName;
+  String? _selectedReadingStatus;
+  List<SubjectModel> _subjects = const [];
+  bool _subjectsLoaded = false;
+  bool _loadingSubjects = false;
 
   List<BookModel> _books = const [];
   SearchPaginatorInfo _paginatorInfo = const SearchPaginatorInfo();
@@ -37,11 +47,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   String? _errorMessage;
   int _requestSequence = 0;
 
-  // Simpan status favorit lokal sementara (hingga mutasi toggle favorite tersedia)
   final Set<int> _localFavoriteOverrides = {};
   final Set<int> _togglingFavoriteIds = {};
-  final Map<int, String> _localStatusOverrides = {};
-  final Map<int, int> _localPageOverrides = {};
+
+  bool get _hasActiveFilters =>
+      _selectedSubjectId != null ||
+      _selectedReadingStatus != null ||
+      _selectedSort != BookSearchSort.relevance;
 
   @override
   void initState() {
@@ -79,11 +91,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       if (cleanQuery.isNotEmpty) {
         response = await repo.searchAndCacheBooks(
           query: cleanQuery,
+          subjectId: _selectedSubjectId,
+          readingStatus: _selectedReadingStatus,
           sort: _selectedSort,
           page: nextPage,
           perPage: _perPage,
         );
-      } else if (_selectedSort == BookSearchSort.relevance && resetPage) {
+      } else if (!_hasActiveFilters && resetPage) {
         final recommended = await repo.getRecommendedBooks(limit: _perPage);
         response = SearchBooksResult(
           books: recommended,
@@ -97,6 +111,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         );
       } else {
         response = await repo.searchBooks(
+          subjectId: _selectedSubjectId,
+          readingStatus: _selectedReadingStatus,
           sort: _selectedSort,
           page: nextPage,
           perPage: _perPage,
@@ -164,13 +180,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final hasSearchQuery = _searchController.text.trim().isNotEmpty;
+    final homeDataAsync = ref.watch(homeDataProvider);
+    final homeData = homeDataAsync.maybeWhen(
+      data: (d) => d,
+      orElse: () => null,
+    );
+    final showHeaderSkeleton = homeDataAsync.isLoading && homeData == null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: () => _performSearch(resetPage: true),
+          onRefresh: () async {
+            ref.invalidate(homeDataProvider);
+            await _performSearch(resetPage: true);
+          },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.symmetric(
@@ -181,16 +206,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 1. Header Top Bar
-                _buildHeader(),
+                if (showHeaderSkeleton)
+                  const AppSkeletonScope(child: AppHeaderSkeleton())
+                else
+                  _buildHeader(homeData),
                 const SizedBox(height: 16),
 
                 // 2. Search Bar & Filter Button
                 _buildSearchBar(),
+                if (_selectedSubjectName != null ||
+                    _selectedReadingStatus != null) ...[
+                  const SizedBox(height: 10),
+                  _buildActiveFilterChips(),
+                ],
                 const SizedBox(height: 16),
 
                 // 3. Header Rekomendasi Pilihan / Hasil Pencarian
-                if (!hasSearchQuery &&
-                    _selectedSort == BookSearchSort.relevance) ...[
+                if (!hasSearchQuery && !_hasActiveFilters) ...[
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -230,14 +262,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
                 // 4. Daftar Buku Hasil Pencarian / Rekomendasi
                 if (_isLoading && _books.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  )
+                  const BookListSkeleton(itemCount: 4)
                 else if (_books.isEmpty)
                   _buildEmptyState(hasSearchQuery)
                 else ...[
@@ -262,95 +287,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   // --- WIDGET BUILDERS ---
 
-  Widget _buildHeader() {
-    return Row(
-      children: [
-        const CircleAvatar(
-          radius: 20,
-          backgroundColor: Color(0xFFEAD8CD),
-          child: Text(
-            'P',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Pagesy',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              'Jelajahi Katalog Buku',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-          ],
-        ),
-        const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.local_fire_department,
-                color: ReadingSessionManager.instance.isStreakCompletedToday
-                    ? AppColors.streakGreen
-                    : AppColors.primary,
-                size: 16,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '${ReadingSessionManager.instance.currentStreak}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Material(
-          color: AppColors.cardBackground,
-          shape: const CircleBorder(
-            side: BorderSide(color: AppColors.border),
-          ),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const NotificationsScreen(),
-                ),
-              );
-            },
-            child: const Padding(
-              padding: EdgeInsets.all(8),
-              child: Icon(
-                Icons.notifications_none_rounded,
-                color: AppColors.textPrimary,
-                size: 20,
-              ),
-            ),
-          ),
-        ),
-      ],
+  Widget _buildHeader(Map<String, dynamic>? homeData) {
+    final user = homeData?['user'] as Map<String, dynamic>?;
+    final streak = homeData?['streak'] as Map<String, dynamic>?;
+    final username = (user?['username'] ?? user?['name'] ?? '').toString();
+    final avatarPath = user?['avatarPath'] as String?;
+    final streakCount =
+        (streak?['currentStreak'] as num?)?.toInt() ??
+        ReadingSessionManager.instance.currentStreak;
+    final unreadCount =
+        (homeData?['unreadNotificationsCount'] as num?)?.toInt() ?? 0;
+
+    return AppHeader(
+      username: username,
+      streakCount: streakCount,
+      avatarPath: avatarPath,
+      unreadNotificationCount: unreadCount,
+      onNotificationTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        );
+        if (mounted) {
+          ref.invalidate(homeDataProvider);
+        }
+      },
     );
   }
 
@@ -386,7 +347,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       _performSearch(resetPage: true);
                     },
                     decoration: const InputDecoration(
-                      hintText: 'Cari judul buku...',
+                      hintText: 'Cari judul buku atau nama penulis...',
                       hintStyle: TextStyle(
                         fontSize: 13,
                         color: AppColors.textMuted,
@@ -419,14 +380,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
         const SizedBox(width: 10),
         GestureDetector(
-          onTap: _showSortBottomSheet,
+          onTap: _showFilterBottomSheet,
           child: Container(
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: _hasActiveFilters ? AppColors.tagOrangeBg : AppColors.surface,
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.border),
+              border: Border.all(
+                color: _hasActiveFilters ? AppColors.primary : AppColors.border,
+              ),
             ),
             child: const Icon(
               Icons.tune_rounded,
@@ -435,6 +398,53 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  String _readingStatusLabel(String status) {
+    return switch (status) {
+      'NEW' => 'Baru',
+      'READING' => 'Sedang Dibaca',
+      'COMPLETED' => 'Selesai',
+      _ => 'Semua',
+    };
+  }
+
+  Widget _buildActiveFilterChips() {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        if (_selectedSubjectName != null)
+          InputChip(
+            label: Text(
+              'Kategori: $_selectedSubjectName',
+              style: const TextStyle(fontSize: 11.5, color: AppColors.primary),
+            ),
+            backgroundColor: AppColors.tagOrangeBg,
+            deleteIconColor: AppColors.primary,
+            onDeleted: () {
+              setState(() {
+                _selectedSubjectId = null;
+                _selectedSubjectName = null;
+              });
+              _performSearch(resetPage: true);
+            },
+          ),
+        if (_selectedReadingStatus != null)
+          InputChip(
+            label: Text(
+              'Status: ${_readingStatusLabel(_selectedReadingStatus!)}',
+              style: const TextStyle(fontSize: 11.5, color: AppColors.primary),
+            ),
+            backgroundColor: AppColors.tagOrangeBg,
+            deleteIconColor: AppColors.primary,
+            onDeleted: () {
+              setState(() => _selectedReadingStatus = null);
+              _performSearch(resetPage: true);
+            },
+          ),
       ],
     );
   }
@@ -508,7 +518,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
         GestureDetector(
-          onTap: _showSortBottomSheet,
+          onTap: _showFilterBottomSheet,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
@@ -540,72 +550,230 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  void _showSortBottomSheet() {
+  Future<void> _ensureSubjectsLoaded(StateSetter setModalState) async {
+    if (_subjectsLoaded || _loadingSubjects) return;
+    _loadingSubjects = true;
+    try {
+      final list = await ref.read(bookRepositoryProvider).getSubjects();
+      if (!mounted) return;
+      setState(() {
+        _subjects = list;
+        _subjectsLoaded = true;
+        _loadingSubjects = false;
+      });
+      setModalState(() {});
+    } catch (_) {
+      if (!mounted) return;
+      _loadingSubjects = false;
+      setModalState(() {});
+    }
+  }
+
+  void _showFilterBottomSheet() {
+    String? tempSubjectId = _selectedSubjectId;
+    String? tempSubjectName = _selectedSubjectName;
+    String? tempStatus = _selectedReadingStatus;
+    BookSearchSort tempSort = _selectedSort;
+    bool requestedSubjects = false;
+
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 20.0,
-              vertical: 16.0,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Urutkan Berdasarkan',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            if (!requestedSubjects) {
+              requestedSubjects = true;
+              _ensureSubjectsLoaded(setModalState);
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Filter & Urutkan',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, size: 20),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ],
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
+                      const Divider(),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Kategori / Subject',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (_loadingSubjects && _subjects.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: SkeletonChipRow(count: 5),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('Semua'),
+                              selected: tempSubjectId == null,
+                              selectedColor: AppColors.tagOrangeBg,
+                              onSelected: (_) {
+                                setModalState(() {
+                                  tempSubjectId = null;
+                                  tempSubjectName = null;
+                                });
+                              },
+                            ),
+                            ..._subjects.map((subj) {
+                              final selected = tempSubjectId == subj.id;
+                              return ChoiceChip(
+                                label: Text(subj.name),
+                                selected: selected,
+                                selectedColor: AppColors.tagOrangeBg,
+                                onSelected: (_) {
+                                  setModalState(() {
+                                    tempSubjectId = selected ? null : subj.id;
+                                    tempSubjectName = selected ? null : subj.name;
+                                  });
+                                },
+                              );
+                            }),
+                          ],
+                        ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Status Baca',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final entry in <String?, String>{
+                            null: 'Semua',
+                            'NEW': 'Baru',
+                            'READING': 'Sedang Dibaca',
+                            'COMPLETED': 'Selesai',
+                          }.entries)
+                            ChoiceChip(
+                              label: Text(entry.value),
+                              selected: tempStatus == entry.key,
+                              selectedColor: AppColors.tagOrangeBg,
+                              onSelected: (_) {
+                                setModalState(() => tempStatus = entry.key);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Urutkan Berdasarkan',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      ...BookSearchSort.values.map((option) {
+                        final isSelected = tempSort == option;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            option.label,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.textPrimary,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? const Icon(Icons.check, color: AppColors.primary)
+                              : null,
+                          onTap: () {
+                            setModalState(() => tempSort = option);
+                          },
+                        );
+                      }),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                setState(() {
+                                  _selectedSubjectId = null;
+                                  _selectedSubjectName = null;
+                                  _selectedReadingStatus = null;
+                                  _selectedSort = BookSearchSort.relevance;
+                                });
+                                Navigator.pop(context);
+                                _performSearch(resetPage: true);
+                              },
+                              child: const Text('Reset'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                setState(() {
+                                  _selectedSubjectId = tempSubjectId;
+                                  _selectedSubjectName = tempSubjectName;
+                                  _selectedReadingStatus = tempStatus;
+                                  _selectedSort = tempSort;
+                                });
+                                Navigator.pop(context);
+                                _performSearch(resetPage: true);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: const Text('Terapkan'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                const Divider(),
-                ...BookSearchSort.values.map((option) {
-                  final isSelected = _selectedSort == option;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      option.label,
-                      style: TextStyle(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.textPrimary,
-                        fontWeight: isSelected
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
-                    trailing: isSelected
-                        ? const Icon(Icons.check, color: AppColors.primary)
-                        : null,
-                    onTap: () {
-                      setState(() {
-                        _selectedSort = option;
-                      });
-                      Navigator.pop(context);
-                      _performSearch(resetPage: true);
-                    },
-                  );
-                }),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -629,11 +797,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
           ),
           child: _isLoadingMore
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
+              ? const Text(
+                  'Memuat lebih banyak...',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
                     color: AppColors.primary,
                   ),
                 )
@@ -747,11 +915,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   // --- CARD BUKU DINAMIS ---
 
   String _effectiveStatus(BookModel book) {
-    return _localStatusOverrides[book.id] ?? book.userBook?.status ?? 'NEW';
+    return book.userBook?.status ?? 'NEW';
   }
 
   int _effectiveCurrentPage(BookModel book) {
-    return _localPageOverrides[book.id] ?? book.userBook?.currentPage ?? 0;
+    return book.userBook?.currentPage ?? 0;
   }
 
   bool _effectiveFavorite(BookModel book) {
@@ -1070,6 +1238,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  Future<void> _startReadingSession(BookModel book) async {
+    if (book.id <= 0) {
+      await _openBookDetail(book);
+      return;
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SessionScreen(bookId: book.id.toString()),
+      ),
+    );
+    if (mounted) {
+      _performSearch(resetPage: true);
+    }
+  }
+
   Widget _buildActionButton(BookModel book, String status) {
     if (status == 'READING') {
       return ElevatedButton.icon(
@@ -1090,18 +1275,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     } else if (status == 'COMPLETED') {
       return ElevatedButton.icon(
-        onPressed: () {
-          setState(() {
-            _localPageOverrides[book.id] = 0;
-            _localStatusOverrides[book.id] = 'READING';
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Mulai membaca ulang "${book.title}"'),
-              duration: const Duration(seconds: 1),
-            ),
-          );
-        },
+        onPressed: () => _startReadingSession(book),
         icon: const Icon(Icons.refresh, size: 13, color: Colors.white),
         label: const Text(
           'Baca Ulang',
@@ -1118,20 +1292,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     } else {
       return ElevatedButton.icon(
-        onPressed: () {
-          setState(() {
-            _localPageOverrides[book.id] = 1;
-            _localStatusOverrides[book.id] = 'READING';
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Buku "${book.title}" ditambahkan ke Sedang Dibaca!',
-              ),
-              duration: const Duration(seconds: 1),
-            ),
-          );
-        },
+        onPressed: () => _startReadingSession(book),
         icon: const Icon(
           Icons.bookmark_add_outlined,
           size: 13,

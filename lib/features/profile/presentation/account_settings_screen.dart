@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../data/account_model.dart';
 import '../data/account_repository.dart';
 import '../data/web_image_picker_stub.dart'
@@ -24,7 +25,7 @@ class AccountSettingScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountSettingScreenState extends ConsumerState<AccountSettingScreen> {
-  static const int _bioMax = 500;
+  static const int _bioMax = 160;
   static const Color _danger = Color(0xFFC0392B);
   static const Color _peach = Color(0xFFEAD8CD);
   static const String _mediaBaseUrl = 'http://127.0.0.1:8000/media/avatars/';
@@ -332,7 +333,7 @@ class _AccountSettingScreenState extends ConsumerState<AccountSettingScreen> {
             _buildTopBar(),
             Expanded(
               child: accountAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const FormSectionSkeleton(),
                 error: (err, _) => Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),

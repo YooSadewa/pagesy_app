@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../data/friend_models.dart';
 import '../data/friends_service.dart';
 import 'friends_providers.dart';
@@ -144,11 +145,10 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                     ),
                     if (!searching)
                       ref.watch(suggestedUsersProvider).when(
-                            loading: () => const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 32),
-                              child: Center(
-                                child: CircularProgressIndicator(),
-                              ),
+                            loading: () => const ListCardSkeletonList(
+                              itemCount: 4,
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              shrinkWrap: true,
                             ),
                             error: (e, _) => _buildHint(),
                             data: (items) => items.isEmpty
@@ -157,11 +157,10 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                           )
                     else
                       ref.watch(searchUsersProvider(_query)).when(
-                            loading: () => const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 32),
-                              child: Center(
-                                child: CircularProgressIndicator(),
-                              ),
+                            loading: () => const ListCardSkeletonList(
+                              itemCount: 4,
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              shrinkWrap: true,
                             ),
                             error: (e, _) => _buildError(e.toString()),
                             data: (items) => items.isEmpty

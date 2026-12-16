@@ -11,20 +11,40 @@ enum BookSearchSort {
 }
 
 enum RecommendationType {
+  forYou(
+    'FOR_YOU',
+    'Untuk Kamu',
+    'Rekomendasi Untuk Kamu',
+    'Dipilih Khusus Dari Minat dan Tren Membaca',
+  ),
   genre(
     'GENRE',
+    'Genre',
     'Rekomendasi Berdasarkan Genre',
     'Buku yang Mungkin Cocok Untuk Kamu',
   ),
   trend(
     'TREND',
+    'Trend',
     'Rekomendasi Berdasarkan Trend',
     'Koleksi Buku Favorit Pengguna Lainnya',
+  ),
+  newest(
+    'NEW',
+    'Baru',
+    'Rekomendasi Buku Terbaru',
+    'Terbitan & Koleksi Terbaru Untukmu',
   );
 
-  const RecommendationType(this.apiValue, this.title, this.subtitle);
+  const RecommendationType(
+    this.apiValue,
+    this.chipLabel,
+    this.title,
+    this.subtitle,
+  );
 
   final String apiValue;
+  final String chipLabel;
   final String title;
   final String subtitle;
 }

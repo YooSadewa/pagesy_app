@@ -9,6 +9,7 @@ import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/reading_session/data/offline_reading_queue_service.dart';
 import '../features/splash/presentation/splash_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
 
@@ -17,6 +18,7 @@ class App extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(offlineReadingQueueServiceProvider);
     final clientNotifier = ref.watch(graphQLClientProvider);
 
     return GraphQLProvider(
@@ -39,7 +41,16 @@ class App extends ConsumerWidget {
         },
      onGenerateRoute: (settings) {
           final uri = Uri.parse(settings.name ?? '');
-          
+
+          if (uri.path == '/login') {
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (context) => LoginScreen(
+                verifiedSuccess: uri.queryParameters['verified'] == '1',
+              ),
+            );
+          }
+
           if (uri.path == '/reset-password') {
             return MaterialPageRoute(
               settings: settings,

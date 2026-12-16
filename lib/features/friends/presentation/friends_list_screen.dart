@@ -9,6 +9,8 @@ import '../data/friend_models.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_skeleton.dart';
+import '../../notifications/presentation/notifications_screen.dart';
 
 class SocialScreen extends ConsumerStatefulWidget {
   const SocialScreen({super.key});
@@ -61,7 +63,8 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
         'name': f.name,
         'username': '@${f.username}',
         'avatar': _initials(f.name),
-        'streak': null,
+        'avatarPath': f.avatarPath,
+        'streak': f.currentStreak,
         'status': '@${f.username}',
         'isOnline': false,
       };
@@ -104,15 +107,42 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             leading: Stack(
               children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xFFF3D5C5),
-                  child: Text(
-                    friend['avatar'],
-                    style: const TextStyle(
-                      color: Color(0xFF8B4513),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                Builder(
+                  builder: (_) {
+                    final avatarUrl = AppHeader.resolveAvatarUrl(
+                      friend['avatarPath'] as String?,
+                    );
+                    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+                      return CircleAvatar(
+                        backgroundColor: const Color(0xFFF3D5C5),
+                        child: ClipOval(
+                          child: Image.network(
+                            avatarUrl,
+                            width: 40,
+                            height: 40,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Text(
+                              friend['avatar'],
+                              style: const TextStyle(
+                                color: Color(0xFF8B4513),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return CircleAvatar(
+                      backgroundColor: const Color(0xFFF3D5C5),
+                      child: Text(
+                        friend['avatar'],
+                        style: const TextStyle(
+                          color: Color(0xFF8B4513),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    );
+                  },
                 ),
                 if (friend['isOnline'])
                   Positioned(
@@ -231,10 +261,12 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
 
     final total = friendsAsync.maybeWhen(data: (l) => l.length, orElse: () => 0);
 
-    final header = ref.watch(headerInfoProvider).maybeWhen(
+    final headerAsync = ref.watch(headerInfoProvider);
+    final header = headerAsync.maybeWhen(
           data: (h) => h,
           orElse: () => const HeaderInfo(username: '', streak: 0),
         );
+    final showHeaderSkeleton = headerAsync.isLoading && !headerAsync.hasValue;
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF7F2),
@@ -243,11 +275,23 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
         elevation: 0,
         automaticallyImplyLeading: false,
         titleSpacing: 16,
-        title: AppHeader(
-          username: header.username,
-          streakCount: header.streak,
-          avatarPath: header.avatarPath,
-        ),
+        title: showHeaderSkeleton
+            ? const AppSkeletonScope(child: AppHeaderSkeleton())
+            : AppHeader(
+                username: header.username,
+                streakCount: header.streak,
+                avatarPath: header.avatarPath,
+                unreadNotificationCount: header.unreadNotificationCount,
+                onNotificationTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                  );
+                  if (mounted) {
+                    ref.invalidate(headerInfoProvider);
+                  }
+                },
+              ),
       ),
       body: RefreshIndicator(
         onRefresh: _onRefresh,
@@ -351,9 +395,10 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
               ),
               const SizedBox(height: 12),
               friendsAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: CircularProgressIndicator()),
+                loading: () => const ListCardSkeletonList(
+                  itemCount: 5,
+                  padding: EdgeInsets.zero,
+                  shrinkWrap: true,
                 ),
                 error: (e, _) => _messageCard(
                   e.toString(),

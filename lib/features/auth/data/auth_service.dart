@@ -16,6 +16,12 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class RegisterResult {
+  final bool requiresVerification;
+
+  const RegisterResult({required this.requiresVerification});
+}
+
 class AuthService {
   AuthService(this._client, this._storage);
 
@@ -34,16 +40,26 @@ class AuthService {
     final r = await _client.mutate(MutationOptions(
       document: gql(r'''
         mutation($i: String!, $p: String!) {
-          login(identifier: $i, password: $p) { token }
+          login(identifier: $i, password: $p) {
+            token
+            requires_verification
+          }
         }'''),
       variables: {'i': identifier, 'p': password},
     ));
     final data = _unwrap(r, 'login');
-    await _storage.saveToken(data['token'] as String);
+    final token = data['token'] as String?;
+    if (token == null || token.isEmpty) {
+      throw ApiException(
+        'Email belum diverifikasi. Silakan cek kotak masuk atau kirim ulang tautan verifikasi.',
+        const {'email': 'Email belum diverifikasi.'},
+      );
+    }
+    await _storage.saveToken(token);
     await FcmService.instance.syncTokenWithServer(_client);
   }
 
-  Future<void> register({
+  Future<RegisterResult> register({
     required String name,
     required String username,
     required String email,
@@ -51,7 +67,12 @@ class AuthService {
   }) async {
     final r = await _client.mutate(MutationOptions(
       document: gql(r'''
-        mutation($i: RegisterInput!) { register(input: $i) { token } }'''),
+        mutation($i: RegisterInput!) {
+          register(input: $i) {
+            token
+            requires_verification
+          }
+        }'''),
       variables: {
         'i': {
           'name': name,
@@ -62,8 +83,25 @@ class AuthService {
       },
     ));
     final data = _unwrap(r, 'register');
-    await _storage.saveToken(data['token'] as String);
+    final requiresVerification = data['requires_verification'] == true;
+    final token = data['token'] as String?;
+    if (requiresVerification || token == null || token.isEmpty) {
+      return const RegisterResult(requiresVerification: true);
+    }
+    await _storage.saveToken(token);
     await FcmService.instance.syncTokenWithServer(_client);
+    return const RegisterResult(requiresVerification: false);
+  }
+
+  Future<void> resendVerificationEmail(String email) async {
+    final r = await _client.mutate(MutationOptions(
+      document: gql(r'''
+        mutation($e: String!) {
+          resendVerificationEmail(email: $e) { message }
+        }'''),
+      variables: {'e': email},
+    ));
+    _unwrap(r, 'resendVerificationEmail');
   }
 
   Future<void> logout() async {
@@ -104,12 +142,16 @@ class AuthService {
 
   /// true jika token tersimpan dan masih valid di server
   Future<bool> hasValidSession() async {
-    if (await _storage.readToken() == null) return false;
-    final r = await _client.query(QueryOptions(
-      document: gql('query { me { id } }'),
-      fetchPolicy: FetchPolicy.noCache,
-    ));
-    return !r.hasException && r.data?['me'] != null;
+    try {
+      if (await _storage.readToken() == null) return false;
+      final r = await _client.query(QueryOptions(
+        document: gql('query { me { id } }'),
+        fetchPolicy: FetchPolicy.noCache,
+      ));
+      return !r.hasException && r.data?['me'] != null;
+    } catch (_) {
+      return false;
+    }
   }
 
   Map<String, dynamic> _unwrap(QueryResult r, String field) {

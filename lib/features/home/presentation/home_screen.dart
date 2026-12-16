@@ -6,6 +6,7 @@ import '../../../core/navigation/app_navigation.dart';
 import '../../../core/network/graphql_client.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_skeleton.dart';
 import '../../../core/widgets/book_status_badge.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
 import '../../books/data/book_model.dart';
@@ -16,6 +17,7 @@ import '../../notifications/data/fcm_service.dart';
 import '../../notifications/data/notification_repository.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../profile/data/profile_repository.dart';
+import '../../reading_session/data/offline_reading_queue_service.dart';
 import '../../reading_session/presentation/reading_session_screen.dart';
 import '../data/home_service.dart';
 
@@ -38,6 +40,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _didSyncFcm) return;
       _didSyncFcm = true;
+      ref.read(offlineReadingQueueServiceProvider).syncPendingActions();
       if (FcmService.instance.isInitialized) {
         try {
           FcmService.instance.syncTokenWithServer(
@@ -55,9 +58,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return homeAsync.when(
       loading: () => const Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+        body: SafeArea(child: HomePageSkeleton()),
+        bottomNavigationBar: AppBottomNavBar(currentTab: MainTab.home),
       ),
       error: (error, _) => Scaffold(
         backgroundColor: AppColors.background,

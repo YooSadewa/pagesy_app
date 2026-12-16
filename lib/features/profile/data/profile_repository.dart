@@ -59,6 +59,10 @@ class ProfileRepository {
         }
         unreadNotificationsCount
         dailyTargetMinutes
+        averagePagesPerDay
+        averagePagesPerSession
+        weeklyConsistencyPercent
+        completedBooksThisYear
         weeklyActivity {
           day
           minutes

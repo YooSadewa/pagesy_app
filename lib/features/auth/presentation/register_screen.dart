@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
+import 'check_email_screen.dart';
 import 'widgets/auth_error_banner.dart';
 import 'widgets/auth_widgets.dart';
 
@@ -85,14 +86,25 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _formError = null;
     });
     try {
-      await ref.read(authServiceProvider).register(
+      final result = await ref.read(authServiceProvider).register(
             name: name,
             username: username,
             email: email,
             password: password,
           );
       if (!mounted) return;
-      Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+      if (result.requiresVerification) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => CheckEmailScreen(
+              email: email,
+              mode: CheckEmailMode.emailVerification,
+            ),
+          ),
+        );
+      } else {
+        Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -470,8 +482,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   const SizedBox(height: 22),
 
                   // Already have account
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Text(
                         'Sudah memiliki akun? ',
