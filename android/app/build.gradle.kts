@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.pbltrpl314.pagesy"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
