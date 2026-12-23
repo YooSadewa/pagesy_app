@@ -92,7 +92,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const AuthBackButton(),
+                      AuthBackButton(
+                        onPressed: _loading
+                            ? () {}
+                            : () => Navigator.of(context).maybePop(),
+                      ),
                       const PagesyLogoBox(showBrandText: false),
                       const SizedBox(width: 42), // Balance spacer
                     ],
@@ -184,6 +188,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           label: 'Alamat Email',
                           hintText: 'nama@email.com',
                           controller: _emailController,
+                          enabled: !_loading,
                           keyboardType: TextInputType.emailAddress,
                           errorText: _emailError,
                           onChanged: (_) {
@@ -252,7 +257,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: () => Navigator.of(context).maybePop(),
+                        onTap: _loading
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
                         child: const Text(
                           'Masuk di sini',
                           style: TextStyle(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/navigation/app_navigation.dart';
+import '../../../core/navigation/main_shell_screen.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_skeleton.dart';
@@ -368,26 +369,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       error: (err, _) => Scaffold(
         backgroundColor: AppColors.background,
         body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Gagal memuat profil: $err',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.textPrimary),
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () async {
+              ref.invalidate(profileOverviewProvider(null));
+              ref.invalidate(myAccountProvider);
+              await ref.read(profileOverviewProvider(null).future);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.72,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Gagal memuat profil: $err',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textPrimary),
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: () {
+                            ref.invalidate(profileOverviewProvider(null));
+                            ref.invalidate(myAccountProvider);
+                          },
+                          child: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: () {
-                      ref.invalidate(profileOverviewProvider(null));
-                      ref.invalidate(myAccountProvider);
-                    },
-                    child: const Text('Coba Lagi'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -432,13 +447,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   avatarPath: displayAvatar,
                   unreadNotificationCount: d.unreadNotificationsCount,
                   onNotificationTap: () async {
-                    await Navigator.push(
+                    final changed = await Navigator.push<bool>(
                       context,
                       MaterialPageRoute(
                         builder: (_) => const NotificationsScreen(),
                       ),
                     );
-                    if (mounted) {
+                    if (mounted && changed == true) {
                       ref.invalidate(profileOverviewProvider(null));
                     }
                   },
@@ -2099,6 +2114,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
       await ref.read(authServiceProvider).logout();
       if (!mounted) return;
+      MainShellScreen.invalidateAllUserData(ref);
       Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
     }
   }

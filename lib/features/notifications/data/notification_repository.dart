@@ -318,6 +318,6 @@ final notificationRepositoryProvider = Provider<NotificationRepository>((ref) {
 });
 
 final notificationsListProvider =
-    FutureProvider.autoDispose<List<UserNotificationItem>>((ref) {
+    FutureProvider<List<UserNotificationItem>>((ref) {
       return ref.read(notificationRepositoryProvider).fetchNotifications();
     });

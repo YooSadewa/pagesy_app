@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../../../core/network/graphql_client.dart';
+import '../../../core/utils/timezone_helper.dart';
 import '../presentation/user_profile_screen.dart'; // sesuaikan path jika berbeda
 
 class ProfileRepositoryException implements Exception {
@@ -21,7 +22,7 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   return ProfileRepository(clientNotifier);
 });
 
-final profileOverviewProvider = FutureProvider.autoDispose
+final profileOverviewProvider = FutureProvider
     .family<ProfileData, int?>((ref, year) async {
       final repository = ref.watch(profileRepositoryProvider);
       return repository.fetchProfileOverview(year: year);
@@ -35,7 +36,7 @@ class ProfileRepository {
   GraphQLClient get _client => _clientNotifier.value;
 
   static const String _profileQuery = r'''
-    query ProfileOverview($year: Int) {
+    query ProfileOverview($year: Int, $tz: String) {
       myAccount {
         id
         name
@@ -45,7 +46,7 @@ class ProfileRepository {
         bio
         avatarPath
       }
-      profileOverview(year: $year) {
+      profileOverview(year: $year, timezone: $tz) {
         streak {
           currentStreak
           longestStreak
@@ -113,7 +114,10 @@ class ProfileRepository {
     final result = await _client.query(
       QueryOptions(
         document: gql(_profileQuery),
-        variables: {'year': ?year},
+        variables: {
+          'year': ?year,
+          'tz': DeviceTimezoneResolver.currentTimezone(),
+        },
         fetchPolicy: FetchPolicy.networkOnly,
       ),
     );

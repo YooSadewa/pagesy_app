@@ -4,12 +4,12 @@ import '../data/friend_models.dart';
 import '../data/friends_service.dart';
 
 final myFriendsProvider =
-    FutureProvider.autoDispose<List<FriendUser>>((ref) async {
+    FutureProvider<List<FriendUser>>((ref) async {
   return ref.read(friendsServiceProvider).myFriends();
 });
 
 final incomingRequestsProvider =
-    FutureProvider.autoDispose<List<FriendRequest>>((ref) async {
+    FutureProvider<List<FriendRequest>>((ref) async {
   return ref.read(friendsServiceProvider).incomingRequests();
 });
 
@@ -22,11 +22,11 @@ final searchUsersProvider =
 );
 
 final suggestedUsersProvider =
-    FutureProvider.autoDispose<List<FriendSuggestion>>((ref) async {
+    FutureProvider<List<FriendSuggestion>>((ref) async {
   return ref.read(friendsServiceProvider).suggestedUsers();
 });
 
-final headerInfoProvider = FutureProvider.autoDispose<HeaderInfo>((ref) async {
+final headerInfoProvider = FutureProvider<HeaderInfo>((ref) async {
   return ref.read(friendsServiceProvider).headerInfo();
 });
 

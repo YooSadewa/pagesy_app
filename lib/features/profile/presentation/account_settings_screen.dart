@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_skeleton.dart';
+import '../../friends/presentation/friends_providers.dart';
+import '../../home/data/home_service.dart';
 import '../data/account_model.dart';
 import '../data/account_repository.dart';
 import '../data/web_image_picker_stub.dart'
@@ -275,6 +277,8 @@ class _AccountSettingScreenState extends ConsumerState<AccountSettingScreen> {
 
       if (updated != null) {
         ref.invalidate(myAccountProvider);
+        ref.invalidate(homeDataProvider);
+        ref.invalidate(headerInfoProvider);
       }
 
       if (!mounted) return;
@@ -357,23 +361,33 @@ class _AccountSettingScreenState extends ConsumerState<AccountSettingScreen> {
                 data: (account) {
                   _populateFromAccount(account);
 
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 16,
-                    ),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildAccountCard(account),
-                          const SizedBox(height: 20),
-                          _buildSaveButton(),
-                          const SizedBox(height: 16),
-                          _buildFooter(),
-                          const SizedBox(height: 8),
-                        ],
+                  return RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: () async {
+                      if (_isBusy) return;
+                      _initialized = false;
+                      ref.invalidate(myAccountProvider);
+                      await ref.read(myAccountProvider.future);
+                    },
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildAccountCard(account),
+                            const SizedBox(height: 20),
+                            _buildSaveButton(),
+                            const SizedBox(height: 16),
+                            _buildFooter(),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
                       ),
                     ),
                   );

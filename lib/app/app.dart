@@ -4,11 +4,11 @@ import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/navigation/app_navigation.dart';
+import '../core/navigation/main_shell_screen.dart';
 import '../core/network/graphql_client.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
-import '../features/home/presentation/home_screen.dart';
 import '../features/reading_session/data/offline_reading_queue_service.dart';
 import '../features/splash/presentation/splash_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
@@ -34,7 +34,7 @@ class App extends ConsumerWidget {
         ),
         home: const SplashScreen(), // Memulai dari SplashScreen lalu animasi menuju LoginScreen
         routes: {
-          '/home': (context) => const HomeScreen(),
+          '/home': (context) => const MainShellScreen(),
           '/login': (context) => const LoginScreen(),
           '/register': (context) => const RegisterScreen(),
           '/forgot-password': (context) => const ForgotPasswordScreen(),

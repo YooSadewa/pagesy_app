@@ -32,7 +32,7 @@ final accountRepositoryProvider = Provider<AccountRepository>((ref) {
   return AccountRepository(clientNotifier.value);
 });
 
-final myAccountProvider = FutureProvider.autoDispose<AccountModel>((ref) async {
+final myAccountProvider = FutureProvider<AccountModel>((ref) async {
   final repository = ref.watch(accountRepositoryProvider);
   return repository.fetchMyAccount();
 });

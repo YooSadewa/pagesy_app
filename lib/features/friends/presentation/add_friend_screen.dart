@@ -122,10 +122,22 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
               child: _buildHeader(context),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () async {
+                  if (searching) {
+                    ref.invalidate(searchUsersProvider(_query));
+                    await ref.read(searchUsersProvider(_query).future);
+                  } else {
+                    ref.invalidate(suggestedUsersProvider);
+                    await ref.read(suggestedUsersProvider.future);
+                  }
+                },
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -169,6 +181,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                           ),
                   ],
                 ),
+              ),
               ),
             ),
           ],

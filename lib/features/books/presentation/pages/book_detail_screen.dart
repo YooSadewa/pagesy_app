@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/navigation/app_navigation.dart';
 import '../../../../core/theme/app_color.dart';
 import '../../../../core/widgets/app_skeleton.dart';
+import '../../../home/data/home_service.dart';
+import '../../../profile/data/profile_repository.dart';
 import '../../../reading_session/presentation/reading_session_screen.dart';
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
@@ -207,6 +210,9 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
         _isBookmarked = savedFavorite;
         _isTogglingBookmark = false;
       });
+      ref.invalidate(profileOverviewProvider(null));
+      ref.invalidate(homeDataProvider);
+      ref.read(readingDataVersionProvider.notifier).bump();
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -568,11 +574,22 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
           },
         ),
         IconButton(
-          icon: Icon(
-            _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-            color: _isBookmarked ? AppColors.primary : AppColors.textPrimary,
-            size: 22,
-          ),
+          icon: _isTogglingBookmark
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
+                  ),
+                )
+              : Icon(
+                  _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                  color: _isBookmarked
+                      ? AppColors.primary
+                      : AppColors.textPrimary,
+                  size: 22,
+                ),
           onPressed: _isTogglingBookmark ? null : _toggleBookmark,
         ),
         const SizedBox(width: 8),

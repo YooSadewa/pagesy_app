@@ -20,8 +20,8 @@ class FriendRequestsScreen extends ConsumerStatefulWidget {
 class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
   static const Color _avatarBg = Color(0xFFF0E8DC);
 
-  // id permintaan yang sedang diproses (tombolnya dinonaktifkan)
-  final Set<String> _busy = {};
+  // id permintaan yang sedang diproses ('accept' atau 'reject')
+  final Map<String, String> _busy = {};
 
   String _initials(String name) {
     final list =
@@ -44,8 +44,8 @@ class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
   }
 
   Future<void> _resolve(FriendRequest request, {required bool accepted}) async {
-    if (_busy.contains(request.id)) return;
-    setState(() => _busy.add(request.id));
+    if (_busy.containsKey(request.id)) return;
+    setState(() => _busy[request.id] = accepted ? 'accept' : 'reject');
 
     String message;
     try {
@@ -54,6 +54,7 @@ class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
           .respond(request.id, accept: accepted);
       ref.invalidate(incomingRequestsProvider);
       ref.invalidate(myFriendsProvider);
+      ref.invalidate(headerInfoProvider);
       message = accepted
           ? '${request.sender.name} sekarang jadi temanmu'
           : 'Permintaan dari ${request.sender.name} ditolak';
@@ -92,31 +93,48 @@ class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
               child: _buildHeader(context),
             ),
             Expanded(
-              child: requestsAsync.when(
-                loading: () => const ListCardSkeletonList(itemCount: 4),
-                error: (e, _) => _buildError(e.toString()),
-                data: (items) => items.isEmpty
-                    ? _buildEmptyState()
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                        children: [
-                          Padding(
-                            padding:
-                                const EdgeInsets.only(left: 2, bottom: 10),
-                            child: Text(
-                              '${items.length} permintaan menunggu',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
+              child: RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () => ref.refresh(incomingRequestsProvider.future),
+                child: requestsAsync.when(
+                  loading: () => const ListCardSkeletonList(itemCount: 4),
+                  error: (e, _) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: MediaQuery.of(context).size.height * 0.72,
+                      child: _buildError(e.toString()),
+                    ),
+                  ),
+                  data: (items) => items.isEmpty
+                      ? SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: SizedBox(
+                            height: MediaQuery.of(context).size.height * 0.72,
+                            child: _buildEmptyState(),
+                          ),
+                        )
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                          children: [
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(left: 2, bottom: 10),
+                              child: Text(
+                                '${items.length} permintaan menunggu',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ),
-                          ),
-                          for (var i = 0; i < items.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 12),
-                            _buildRequestCard(items[i]),
+                            for (var i = 0; i < items.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 12),
+                              _buildRequestCard(items[i]),
+                            ],
                           ],
-                        ],
-                      ),
+                        ),
+                ),
               ),
             ),
           ],
@@ -160,7 +178,8 @@ class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
   }
 
   Widget _buildRequestCard(FriendRequest request) {
-    final busy = _busy.contains(request.id);
+    final busyAction = _busy[request.id];
+    final busy = busyAction != null;
     final name = request.sender.name;
 
     return Container(
@@ -240,13 +259,22 @@ class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text(
-                      'Tolak',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: busyAction == 'reject'
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : const Text(
+                            'Tolak',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -266,7 +294,7 @@ class _FriendRequestsScreenState extends ConsumerState<FriendRequestsScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: busy
+                    child: busyAction == 'accept'
                         ? const SizedBox(
                             width: 18,
                             height: 18,

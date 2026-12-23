@@ -63,27 +63,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       error: (error, _) => Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  error is ApiException
-                      ? error.message
-                      : 'Terjadi kesalahan. Coba lagi.',
-                  textAlign: TextAlign.center,
+        body: SafeArea(
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => ref.refresh(homeDataProvider.future),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.75,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          error is ApiException
+                              ? error.message
+                              : 'Terjadi kesalahan. Coba lagi.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: () => ref.invalidate(homeDataProvider),
+                          child: const Text('Coba lagi'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: () => ref.invalidate(homeDataProvider),
-                  child: const Text('Coba lagi'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
+        bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.home),
       ),
       data: (data) => _buildHomeFromData(context, data),
     );
@@ -92,6 +105,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildHomeFromData(BuildContext context, Map<String, dynamic> data) {
     final user = data['user'] as Map<String, dynamic>;
     final streak = data['streak'] as Map<String, dynamic>?;
+    final streakProgress = data['streakProgress'] as Map<String, dynamic>?;
     final readingBooks = data['readingBooks'] as List? ?? [];
     final genreBooks = data['genreRecommendations'] as List? ?? [];
     final trendBooks = data['trendRecommendations'] as List? ?? [];
@@ -105,6 +119,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final bool isAtRisk = streak?['isAtRisk'] == true;
     final bool canRevive = streak?['canRevive'] == true;
     final String? revivalDeadline = streak?['revivalDeadline']?.toString();
+    final bool isStreakSafeToday = streakProgress == null
+        ? currentStreak > 0
+        : streakProgress['is_streak_safe'] == true;
     final int unreadNotificationsCount =
         (data['unreadNotificationsCount'] as num?)?.toInt() ?? 0;
 
@@ -113,68 +130,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Header
-              AppHeader(
-                username: username,
-                streakCount: currentStreak,
-                avatarPath: avatarPath,
-                unreadNotificationCount: unreadNotificationsCount,
-                onNotificationTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const NotificationsScreen(),
-                    ),
-                  );
-                  if (mounted) {
-                    ref.invalidate(homeDataProvider);
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
+        child: RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => ref.refresh(homeDataProvider.future),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Header
+                AppHeader(
+                  username: username,
+                  streakCount: currentStreak,
+                  avatarPath: avatarPath,
+                  unreadNotificationCount: unreadNotificationsCount,
+                  onNotificationTap: () async {
+                    final changed = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationsScreen(),
+                      ),
+                    );
+                    if (mounted && changed == true) {
+                      ref.invalidate(homeDataProvider);
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
 
-              // 2. Reading Streak Card
-              _buildStreakCard(
-                currentStreak: currentStreak,
-                previousStreak: previousStreak,
-                revivalQuota: revivalQuota,
-                isAtRisk: isAtRisk,
-                canRevive: canRevive,
-                revivalDeadline: revivalDeadline,
-              ),
-              const SizedBox(height: 20),
+                // 2. Reading Streak Card
+                _buildStreakCard(
+                  currentStreak: currentStreak,
+                  previousStreak: previousStreak,
+                  revivalQuota: revivalQuota,
+                  isAtRisk: isAtRisk,
+                  canRevive: canRevive,
+                  isStreakSafeToday: isStreakSafeToday,
+                  revivalDeadline: revivalDeadline,
+                ),
+                const SizedBox(height: 20),
 
-              // 3. Currently Reading Section
-              _buildCurrentlyReadingCard(context, activeReadingBook),
-              const SizedBox(height: 24),
+                // 3. Currently Reading Section
+                _buildCurrentlyReadingCard(context, activeReadingBook),
+                const SizedBox(height: 24),
 
-              // 4. Recommendation by Genre
-              _buildBookSectionFromApi(
-                context,
-                title: RecommendationType.genre.title,
-                subtitle: RecommendationType.genre.subtitle,
-                rawBooks: genreBooks,
-                onSeeAll: () =>
-                    _openRecommendations(context, RecommendationType.genre),
-              ),
-              if (genreBooks.isNotEmpty) const SizedBox(height: 24),
+                // 4. Recommendation by Genre
+                _buildBookSectionFromApi(
+                  context,
+                  title: RecommendationType.genre.title,
+                  subtitle: RecommendationType.genre.subtitle,
+                  rawBooks: genreBooks,
+                  onSeeAll: () =>
+                      _openRecommendations(context, RecommendationType.genre),
+                ),
+                if (genreBooks.isNotEmpty) const SizedBox(height: 24),
 
-              // 5. Recommendation by Trend
-              _buildBookSectionFromApi(
-                context,
-                title: RecommendationType.trend.title,
-                subtitle: RecommendationType.trend.subtitle,
-                rawBooks: trendBooks,
-                onSeeAll: () =>
-                    _openRecommendations(context, RecommendationType.trend),
-              ),
-              const SizedBox(height: 16),
-            ],
+                // 5. Recommendation by Trend
+                _buildBookSectionFromApi(
+                  context,
+                  title: RecommendationType.trend.title,
+                  subtitle: RecommendationType.trend.subtitle,
+                  rawBooks: trendBooks,
+                  onSeeAll: () =>
+                      _openRecommendations(context, RecommendationType.trend),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
@@ -246,6 +269,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _togglingBookmarkIds.remove(bookId);
         _bookmarkedOverrides[bookId] = savedFavorite;
       });
+      ref.invalidate(profileOverviewProvider(null));
+      ref.read(readingDataVersionProvider.notifier).bump();
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -350,6 +375,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required int revivalQuota,
     required bool isAtRisk,
     required bool canRevive,
+    required bool isStreakSafeToday,
     String? revivalDeadline,
   }) {
     final headline = isAtRisk
@@ -358,7 +384,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final subtitle = isAtRisk
         ? 'Masa tenggang hingga ${_formatRevivalDeadlineText(revivalDeadline)}'
         : (currentStreak > 0
-              ? 'Tetap jaga konsistensi membaca harianmu'
+              ? (isStreakSafeToday
+                    ? 'Target membaca hari ini sudah tercapai'
+                    : 'Baca hari ini sebelum jam 00:00 agar streak tetap terjaga')
               : 'Baca hari ini untuk memulai streak barumu');
 
     return Container(
@@ -419,7 +447,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              _buildStreakBadge(currentStreak, isAtRisk: isAtRisk),
+              _buildStreakBadge(
+                currentStreak,
+                isAtRisk: isAtRisk,
+                isStreakSafeToday: isStreakSafeToday,
+              ),
             ],
           ),
           if (isAtRisk) ...[
@@ -514,7 +546,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildStreakBadge(int currentStreak, {bool isAtRisk = false}) {
+  Widget _buildStreakBadge(
+    int currentStreak, {
+    bool isAtRisk = false,
+    bool isStreakSafeToday = false,
+  }) {
     if (isAtRisk) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -546,28 +582,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     final bool isAlive = currentStreak > 0;
+    final bool safeToday = isAlive && isStreakSafeToday;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isAlive ? AppColors.streakGreenBg : AppColors.tagOrangeBg,
+        color: safeToday ? AppColors.streakGreenBg : AppColors.tagOrangeBg,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            isAlive ? Icons.check_circle : Icons.play_circle_outline,
+            safeToday
+                ? Icons.check_circle
+                : (isAlive ? Icons.schedule_rounded : Icons.play_circle_outline),
             size: 12,
-            color: isAlive ? AppColors.streakGreen : AppColors.primary,
+            color: safeToday ? AppColors.streakGreen : AppColors.primary,
           ),
           const SizedBox(width: 4),
           Text(
-            isAlive ? 'Streak Hidup' : 'Mulai Streak',
+            safeToday
+                ? 'Streak Hidup'
+                : (isAlive ? 'Baca Hari Ini' : 'Mulai Streak'),
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
-              color: isAlive ? AppColors.streakGreen : AppColors.primary,
+              color: safeToday ? AppColors.streakGreen : AppColors.primary,
             ),
           ),
         ],
@@ -1044,13 +1085,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         onTap: isTogglingBookmark ? null : onToggleBookmark,
                         child: Padding(
                           padding: const EdgeInsets.all(6),
-                          child: Icon(
-                            isBookmarked
-                                ? Icons.bookmark
-                                : Icons.bookmark_border,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
+                          child: isTogglingBookmark
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primary,
+                                  ),
+                                )
+                              : Icon(
+                                  isBookmarked
+                                      ? Icons.bookmark
+                                      : Icons.bookmark_border,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
                         ),
                       ),
                     ),

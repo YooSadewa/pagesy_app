@@ -16,6 +16,7 @@ class ReadingGoalsScreen extends ConsumerStatefulWidget {
 
 class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
   ReadingGoalPeriod? _selectedPeriod; // null = Semua
+  final Set<String> _busyGoalIds = {};
 
   String _fmtDate(DateTime dt) {
     const months = [
@@ -121,6 +122,8 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
     );
 
     if (confirmed != true || !mounted) return;
+    if (_busyGoalIds.contains(goal.id)) return;
+    setState(() => _busyGoalIds.add(goal.id));
 
     try {
       await ref.read(readingGoalControllerProvider).deleteGoal(goal.id);
@@ -135,10 +138,14 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text('Gagal menghapus target: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _busyGoalIds.remove(goal.id));
     }
   }
 
   Future<void> _toggleActive(ReadingGoalModel goal, bool value) async {
+    if (_busyGoalIds.contains(goal.id)) return;
+    setState(() => _busyGoalIds.add(goal.id));
     try {
       await ref
           .read(readingGoalControllerProvider)
@@ -149,6 +156,8 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text('Gagal memperbarui status: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _busyGoalIds.remove(goal.id));
     }
   }
 
@@ -172,6 +181,7 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
   Widget _buildGoalCard(ReadingGoalModel g) {
     final progress = (g.progressPercent / 100.0).clamp(0.0, 1.0);
     final status = _statusBadge(g);
+    final isBusy = _busyGoalIds.contains(g.id);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -236,7 +246,7 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
               Switch.adaptive(
                 value: g.isActive,
                 activeTrackColor: AppColors.primary,
-                onChanged: (v) => _toggleActive(g, v),
+                onChanged: isBusy ? null : (v) => _toggleActive(g, v),
               ),
               IconButton(
                 tooltip: 'Edit Target',
@@ -245,16 +255,25 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
                   size: 18,
                   color: AppColors.textPrimary,
                 ),
-                onPressed: () => _openFormSheet(existing: g),
+                onPressed: isBusy ? null : () => _openFormSheet(existing: g),
               ),
               IconButton(
                 tooltip: 'Hapus Target',
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 18,
-                  color: Colors.redAccent,
-                ),
-                onPressed: () => _confirmDelete(g),
+                icon: isBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.redAccent,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: Colors.redAccent,
+                      ),
+                onPressed: isBusy ? null : () => _confirmDelete(g),
               ),
             ],
           ),
@@ -357,71 +376,91 @@ class _ReadingGoalsScreenState extends ConsumerState<ReadingGoalsScreen> {
       ),
       body: goalsAsync.when(
         loading: () => const FormSectionSkeleton(),
-        error: (err, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Gagal memuat target baca: $err',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.textPrimary),
+        error: (err, _) => RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => ref.refresh(readingGoalsProvider.future),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.72,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Gagal memuat target baca: $err',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () => ref.invalidate(readingGoalsProvider),
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: () => ref.invalidate(readingGoalsProvider),
-                  child: const Text('Coba Lagi'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
         data: (goals) {
           if (goals.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.flag_outlined,
-                      size: 48,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Belum ada target baca',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+            return RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () => ref.refresh(readingGoalsProvider.future),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.72,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.flag_outlined,
+                            size: 48,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Belum ada target baca',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Buat target jumlah buku, halaman, atau menit membaca untuk memantau progresmu.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: () => _openFormSheet(),
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Buat Target Pertama'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Buat target jumlah buku, halaman, atau menit membaca untuk memantau progresmu.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: () => _openFormSheet(),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Buat Target Pertama'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -704,6 +743,7 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _titleCtrl,
+                enabled: !_submitting,
                 maxLength: 120,
                 decoration: const InputDecoration(
                   labelText: 'Nama Target',
@@ -731,9 +771,11 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
                             ),
                           )
                           .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _metric = v);
-                      },
+                      onChanged: _submitting
+                          ? null
+                          : (v) {
+                              if (v != null) setState(() => _metric = v);
+                            },
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -752,9 +794,11 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
                             ),
                           )
                           .toList(),
-                      onChanged: (v) {
-                        if (v != null) _applyPeriodPreset(v);
-                      },
+                      onChanged: _submitting
+                          ? null
+                          : (v) {
+                              if (v != null) _applyPeriodPreset(v);
+                            },
                     ),
                   ),
                 ],
@@ -762,6 +806,7 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _targetCtrl,
+                enabled: !_submitting,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (_) => setState(() {}),
@@ -783,7 +828,9 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickDate(isStart: true),
+                      onPressed: _submitting
+                          ? null
+                          : () => _pickDate(isStart: true),
                       icon: const Icon(Icons.date_range, size: 16),
                       label: Text('Mulai: ${_fmtInputDate(_startDate)}'),
                     ),
@@ -791,7 +838,9 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickDate(isStart: false),
+                      onPressed: _submitting
+                          ? null
+                          : () => _pickDate(isStart: false),
                       icon: const Icon(Icons.event_available, size: 16),
                       label: Text('Selesai: ${_fmtInputDate(_endDate)}'),
                     ),
@@ -804,7 +853,9 @@ class _ReadingGoalFormSheetState extends ConsumerState<_ReadingGoalFormSheet> {
                 title: const Text('Aktifkan target ini di Profil'),
                 value: _isActive,
                 activeTrackColor: AppColors.primary,
-                onChanged: (v) => setState(() => _isActive = v),
+                onChanged: _submitting
+                    ? null
+                    : (v) => setState(() => _isActive = v),
               ),
               const SizedBox(height: 12),
               SizedBox(

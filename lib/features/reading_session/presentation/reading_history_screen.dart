@@ -241,56 +241,76 @@ class _ReadingHistoryScreenState extends ConsumerState<ReadingHistoryScreen> {
     }
 
     if (_error != null && _sessions.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textPrimary),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () => _load(refresh: true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _load(refresh: true),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * 0.72,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: () => _load(refresh: true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
                 ),
-                child: const Text('Coba Lagi'),
               ),
-            ],
+            ),
           ),
         ),
       );
     }
 
     if (_sessions.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.history_toggle_off_rounded,
-                size: 48,
-                color: AppColors.textMuted,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                _includeAnomalies
-                    ? 'Belum ada riwayat sesi membaca yang selesai.'
-                    : 'Belum ada sesi membaca yang valid.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.textSecondary,
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _load(refresh: true),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * 0.72,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.history_toggle_off_rounded,
+                      size: 48,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _includeAnomalies
+                          ? 'Belum ada riwayat sesi membaca yang selesai.'
+                          : 'Belum ada sesi membaca yang valid.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       );

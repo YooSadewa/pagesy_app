@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/navigation/main_shell_screen.dart';
 import '../../auth/data/auth_service.dart';
 import '../../auth/presentation/login_screen.dart';
-import '../../home/presentation/home_screen.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -108,7 +108,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       PageRouteBuilder(
         settings: RouteSettings(name: hasSession ? '/home' : '/login'),
         pageBuilder: (context, animation, secondaryAnimation) =>
-            hasSession ? const HomeScreen() : const LoginScreen(),
+            hasSession ? const MainShellScreen() : const LoginScreen(),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);
         },

@@ -11,6 +11,7 @@ import 'package:pagesy_frontend/core/widgets/app_skeleton.dart';
 import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 import 'package:pagesy_frontend/features/home/data/home_service.dart';
 import 'package:pagesy_frontend/features/notifications/presentation/notifications_screen.dart';
+import 'package:pagesy_frontend/features/profile/data/profile_repository.dart';
 import 'package:pagesy_frontend/features/reading_session/data/reading_session_manager.dart';
 import 'package:pagesy_frontend/features/reading_session/presentation/reading_session_screen.dart';
 
@@ -49,6 +50,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   final Set<int> _localFavoriteOverrides = {};
   final Set<int> _togglingFavoriteIds = {};
+  int _seenDataVersion = 0;
+  bool _pendingRefresh = false;
 
   bool get _hasActiveFilters =>
       _selectedSubjectId != null ||
@@ -58,6 +61,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    _seenDataVersion = ref.read(readingDataVersionProvider);
     ReadingSessionManager.instance.addListener(_onSessionStateChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _performSearch(resetPage: true);
@@ -179,6 +183,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(readingDataVersionProvider, (previous, next) {
+      if (next != _seenDataVersion) {
+        _pendingRefresh = true;
+        if (ref.read(mainTabProvider) == MainTab.search && mounted) {
+          _pendingRefresh = false;
+          _seenDataVersion = next;
+          _performSearch(resetPage: true);
+        }
+      }
+    });
+    ref.listen<MainTab>(mainTabProvider, (previous, next) {
+      if (next == MainTab.search && _pendingRefresh && mounted) {
+        _pendingRefresh = false;
+        _seenDataVersion = ref.read(readingDataVersionProvider);
+        _performSearch(resetPage: true);
+      }
+    });
+
     final hasSearchQuery = _searchController.text.trim().isNotEmpty;
     final homeDataAsync = ref.watch(homeDataProvider);
     final homeData = homeDataAsync.maybeWhen(
@@ -304,11 +326,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       avatarPath: avatarPath,
       unreadNotificationCount: unreadCount,
       onNotificationTap: () async {
-        await Navigator.push(
+        final changed = await Navigator.push<bool>(
           context,
           MaterialPageRoute(builder: (_) => const NotificationsScreen()),
         );
-        if (mounted) {
+        if (mounted && changed == true) {
           ref.invalidate(homeDataProvider);
         }
       },
@@ -797,13 +819,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
           ),
           child: _isLoadingMore
-              ? const Text(
-                  'Memuat lebih banyak...',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
+              ? const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Memuat lebih banyak...',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 )
               : const Text(
                   'Muat Lebih Banyak',
@@ -960,6 +996,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           _localFavoriteOverrides.remove(book.id);
         }
       });
+      ref.invalidate(profileOverviewProvider(null));
+      ref.invalidate(homeDataProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1081,15 +1119,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             onTap: _togglingFavoriteIds.contains(book.id)
                                 ? null
                                 : () => _toggleFavorite(book),
-                            child: Icon(
-                              isFavorite
-                                  ? Icons.bookmark
-                                  : Icons.bookmark_border,
-                              color: isFavorite
-                                  ? AppColors.primary
-                                  : AppColors.textMuted,
-                              size: 18,
-                            ),
+                            child: _togglingFavoriteIds.contains(book.id)
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.primary,
+                                    ),
+                                  )
+                                : Icon(
+                                    isFavorite
+                                        ? Icons.bookmark
+                                        : Icons.bookmark_border,
+                                    color: isFavorite
+                                        ? AppColors.primary
+                                        : AppColors.textMuted,
+                                    size: 18,
+                                  ),
                           ),
                         ],
                       ),
@@ -1244,13 +1291,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return;
     }
 
+    final beforeVersion = ref.read(readingDataVersionProvider);
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => SessionScreen(bookId: book.id.toString()),
       ),
     );
-    if (mounted) {
+    if (mounted && ref.read(readingDataVersionProvider) != beforeVersion) {
+      _pendingRefresh = false;
+      _seenDataVersion = ref.read(readingDataVersionProvider);
       _performSearch(resetPage: true);
     }
   }

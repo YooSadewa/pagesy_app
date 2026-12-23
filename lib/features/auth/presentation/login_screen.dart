@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/navigation/main_shell_screen.dart';
 import '../data/auth_service.dart'; // sesuaikan path
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
@@ -100,6 +101,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref.read(authServiceProvider).login(identifier, password);
       if (!mounted) return;
+      MainShellScreen.invalidateAllUserData(ref);
       Navigator.of(context).pushReplacementNamed('/home');
     } on ApiException catch (e) {
       final isUnverified =
@@ -122,6 +124,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     const bgColor = Color(0xFFFAF6F0);
     const primaryTerracotta = Color(0xFF983D1B);
+    final isBusy = _loading || _resendingVerification;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -250,14 +253,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     tapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
                                   ),
-                                  onPressed: _resendingVerification
+                                  onPressed: isBusy
                                       ? null
                                       : _handleResendVerification,
-                                  icon: const Icon(
-                                    Icons.mark_email_read_outlined,
-                                    size: 16,
-                                    color: primaryTerracotta,
-                                  ),
+                                  icon: _resendingVerification
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: primaryTerracotta,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.mark_email_read_outlined,
+                                          size: 16,
+                                          color: primaryTerracotta,
+                                        ),
                                   label: Text(
                                     _resendingVerification
                                         ? 'Mengirim ulang...'
@@ -278,6 +290,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             label: 'Email atau Nama Pengguna',
                             hintText: 'nama@email.com',
                             controller: _identifierController,
+                            enabled: !isBusy,
                             keyboardType: TextInputType.text,
                             onChanged: (_) => _clearFormError(),
                             prefixIcon: const Icon(
@@ -292,6 +305,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             label: 'Kata Sandi',
                             hintText: '••••••••',
                             controller: _passwordController,
+                            enabled: !isBusy,
                             obscureText: _obscurePassword,
                             onChanged: (_) => _clearFormError(),
                             prefixIcon: const Icon(
@@ -307,11 +321,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 color: const Color(0xFF8C7D73),
                                 size: 20,
                               ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
+                              onPressed: isBusy
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _obscurePassword = !_obscurePassword;
+                                      });
+                                    },
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -325,14 +341,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const ForgotPasswordScreen(),
-                                  ),
-                                );
-                              },
+                              onPressed: isBusy
+                                  ? null
+                                  : () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const ForgotPasswordScreen(),
+                                        ),
+                                      );
+                                    },
                               child: const Text(
                                 'Lupa Kata Sandi?',
                                 style: TextStyle(
@@ -358,7 +376,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                                 shadowColor: const Color(0x33983D1B),
                               ),
-                              onPressed: _loading ? null : _handleLogin,
+                              onPressed: isBusy ? null : _handleLogin,
                               child: _loading
                                   ? const SizedBox(
                                       height: 20,
@@ -406,13 +424,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         ),
                         GestureDetector(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const RegisterScreen(),
-                              ),
-                            );
-                          },
+                          onTap: isBusy
+                              ? null
+                              : () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => const RegisterScreen(),
+                                    ),
+                                  );
+                                },
                           child: const Text(
                             'Daftar sekarang',
                             style: TextStyle(

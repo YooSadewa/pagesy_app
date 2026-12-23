@@ -7,6 +7,7 @@ import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
 import 'package:pagesy_frontend/core/widgets/app_skeleton.dart';
 import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 
+import '../../../home/data/home_service.dart';
 import '../../../profile/data/profile_repository.dart';
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
@@ -35,6 +36,7 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
 
   List<UserBookFavoriteItem> _items = const [];
   final Set<int> _pinningBookIds = {};
+  final Set<int> _removingBookIds = {};
   bool _isLoading = true;
   String? _errorMessage;
   int _requestSequence = 0;
@@ -93,7 +95,11 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
 
   Future<void> _togglePin(UserBookFavoriteItem item) async {
     final bookId = item.book.id;
-    if (bookId <= 0 || _pinningBookIds.contains(bookId)) return;
+    if (bookId <= 0 ||
+        _pinningBookIds.contains(bookId) ||
+        _removingBookIds.contains(bookId)) {
+      return;
+    }
 
     final nextPinned = !item.isPinned;
     if (nextPinned && _pinnedCount >= _maxPinned) {
@@ -138,6 +144,73 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
           _pinningBookIds.remove(bookId);
         });
       }
+    }
+  }
+
+  Future<void> _removeFavorite(UserBookFavoriteItem item) async {
+    final bookId = item.book.id;
+    if (bookId <= 0 ||
+        _removingBookIds.contains(bookId) ||
+        _pinningBookIds.contains(bookId)) {
+      return;
+    }
+
+    setState(() {
+      _removingBookIds.add(bookId);
+    });
+
+    try {
+      await ref
+          .read(bookRepositoryProvider)
+          .setBookFavorite(bookId: bookId, isFavorite: false);
+
+      if (!mounted) return;
+
+      setState(() {
+        _removingBookIds.remove(bookId);
+        _items = _items.where((e) => e.book.id != bookId).toList();
+      });
+
+      ref.invalidate(profileOverviewProvider(null));
+      ref.invalidate(homeDataProvider);
+      ref.read(readingDataVersionProvider.notifier).bump();
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('${item.book.title} dihapus dari favorit'),
+            action: SnackBarAction(
+              label: 'Urungkan',
+              onPressed: () async {
+                try {
+                  await ref
+                      .read(bookRepositoryProvider)
+                      .setBookFavorite(bookId: bookId, isFavorite: true);
+                  if (item.isPinned) {
+                    await ref
+                        .read(bookRepositoryProvider)
+                        .setBookPinned(bookId: bookId, isPinned: true);
+                  }
+                  ref.invalidate(profileOverviewProvider(null));
+                  ref.invalidate(homeDataProvider);
+                  ref.read(readingDataVersionProvider.notifier).bump();
+                  if (mounted) {
+                    _loadFavorites();
+                  }
+                } catch (_) {}
+              },
+            ),
+          ),
+        );
+    } on BookRepositoryException catch (e) {
+      if (!mounted) return;
+      setState(() => _removingBookIds.remove(bookId));
+      _showMessage(e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _removingBookIds.remove(bookId));
+      _showMessage('Gagal menghapus buku dari favorit.');
     }
   }
 
@@ -195,7 +268,8 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
       return;
     }
 
-    await Navigator.push<BookModel>(
+    final beforeVer = ref.read(readingDataVersionProvider);
+    final updated = await Navigator.push<BookModel>(
       context,
       MaterialPageRoute(
         builder: (context) => BookDetailScreen(
@@ -209,7 +283,10 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
       ),
     );
 
-    if (mounted) {
+    if (!mounted) return;
+    final afterVer = ref.read(readingDataVersionProvider);
+    if (afterVer != beforeVer ||
+        (updated != null && updated.userBook?.isFavorite == false)) {
       ref.invalidate(profileOverviewProvider(null));
       _loadFavorites();
     }
@@ -602,7 +679,51 @@ class _FavoriteBooksScreenState extends ConsumerState<FavoriteBooksScreen> {
             child: BookStatusBadge(status: item.status, compact: true),
           ),
           Positioned(top: 6, right: 6, child: _buildPinButton(item, isBusy)),
+          Positioned(
+            bottom: 6,
+            right: 6,
+            child: _buildRemoveFavoriteButton(item),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRemoveFavoriteButton(UserBookFavoriteItem item) {
+    final isRemoving = _removingBookIds.contains(item.book.id);
+    final isPinning = _pinningBookIds.contains(item.book.id);
+
+    return Tooltip(
+      message: 'Hapus dari favorit',
+      child: Material(
+        color: Colors.white.withAlpha(235),
+        shape: const CircleBorder(
+          side: BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: (isRemoving || isPinning) ? null : () => _removeFavorite(item),
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Center(
+              child: isRemoving
+                  ? const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFFC0392B),
+                      ),
+                    )
+                  : const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 15,
+                      color: Color(0xFFC0392B),
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }

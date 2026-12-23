@@ -206,7 +206,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                   MaterialPageRoute(
                     builder: (context) => FriendProfileScreen(friend: friend),
                   ),
-                ).then((_) => _reload());
+                );
               },
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -283,11 +283,11 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                 avatarPath: header.avatarPath,
                 unreadNotificationCount: header.unreadNotificationCount,
                 onNotificationTap: () async {
-                  await Navigator.push(
+                  final changed = await Navigator.push<bool>(
                     context,
                     MaterialPageRoute(builder: (_) => const NotificationsScreen()),
                   );
-                  if (mounted) {
+                  if (mounted && changed == true) {
                     ref.invalidate(headerInfoProvider);
                   }
                 },
@@ -332,7 +332,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                           MaterialPageRoute(
                             builder: (context) => const AddFriendScreen(),
                           ),
-                        ).then((_) => _reload());
+                        );
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFC05621),
@@ -354,7 +354,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                           MaterialPageRoute(
                             builder: (context) => const FriendRequestsScreen(),
                           ),
-                        ).then((_) => _reload());
+                        );
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.black87,

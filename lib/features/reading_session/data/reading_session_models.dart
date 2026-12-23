@@ -266,3 +266,72 @@ class ReadingSessionHistoryResult {
     );
   }
 }
+
+class ReadingBookHistoryItem {
+  final String userBookId;
+  final String status;
+  final int currentPage;
+  final DateTime? lastSessionAt;
+  final String bookId;
+  final String bookTitle;
+  final String bookAuthor;
+  final String? coverUrl;
+  final int? pageCount;
+  final String? category;
+
+  const ReadingBookHistoryItem({
+    required this.userBookId,
+    required this.status,
+    required this.currentPage,
+    this.lastSessionAt,
+    required this.bookId,
+    required this.bookTitle,
+    required this.bookAuthor,
+    this.coverUrl,
+    this.pageCount,
+    this.category,
+  });
+
+  static String? _resolveCoverUrl(dynamic rawCoverUrl, dynamic rawCoverId) {
+    final url = rawCoverUrl?.toString().trim();
+    if (url != null && url.isNotEmpty) return url;
+    final id = rawCoverId?.toString().trim();
+    if (id != null && id.isNotEmpty && RegExp(r'^\d+$').hasMatch(id)) {
+      return 'https://covers.openlibrary.org/b/id/$id-M.jpg';
+    }
+    return null;
+  }
+
+  factory ReadingBookHistoryItem.fromJson(Map<String, dynamic> json) {
+    final book = Map<String, dynamic>.from((json['book'] as Map?) ?? const {});
+    final authors = (book['authors'] as List? ?? [])
+        .map((a) => (a as Map)['author_name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toList();
+    final subjects = (book['subjects'] as List? ?? [])
+        .map((s) => (s as Map)['name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toList();
+    final rawLast = json['lastSessionAt']?.toString();
+    DateTime? parsedLast;
+    if (rawLast != null && rawLast.isNotEmpty) {
+      final iso = rawLast.replaceFirst(' ', 'T');
+      final hasZone =
+          iso.endsWith('Z') || RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(iso);
+      parsedLast = DateTime.tryParse(hasZone ? iso : '${iso}Z');
+    }
+
+    return ReadingBookHistoryItem(
+      userBookId: json['id'].toString(),
+      status: (json['status'] ?? 'READING').toString(),
+      currentPage: (json['currentPage'] as num?)?.toInt() ?? 0,
+      lastSessionAt: parsedLast,
+      bookId: book['id'].toString(),
+      bookTitle: (book['title'] ?? '-').toString(),
+      bookAuthor: authors.join(', '),
+      coverUrl: _resolveCoverUrl(book['cover_url'], book['cover_id']),
+      pageCount: (book['page_count'] as num?)?.toInt(),
+      category: subjects.isNotEmpty ? subjects.first : null,
+    );
+  }
+}

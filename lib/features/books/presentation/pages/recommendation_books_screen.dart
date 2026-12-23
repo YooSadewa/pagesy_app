@@ -9,6 +9,8 @@ import 'package:pagesy_frontend/core/widgets/app_bottom_nav_bar.dart';
 import 'package:pagesy_frontend/core/widgets/app_skeleton.dart';
 import 'package:pagesy_frontend/core/widgets/book_status_badge.dart';
 
+import '../../../home/data/home_service.dart';
+import '../../../profile/data/profile_repository.dart';
 import '../../data/book_model.dart';
 import '../../data/book_repository.dart';
 import 'book_detail_screen.dart';
@@ -198,6 +200,9 @@ class _RecommendationBooksScreenState
           _bookmarkedIds.remove(book.id);
         }
       });
+      ref.invalidate(profileOverviewProvider(null));
+      ref.invalidate(homeDataProvider);
+      ref.read(readingDataVersionProvider.notifier).bump();
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -514,13 +519,22 @@ class _RecommendationBooksScreenState
                                 : () => _toggleBookmark(book),
                             child: Padding(
                               padding: const EdgeInsets.all(6),
-                              child: Icon(
-                                isBookmarked
-                                    ? Icons.bookmark
-                                    : Icons.bookmark_add_outlined,
-                                size: 16,
-                                color: AppColors.primary,
-                              ),
+                              child: _togglingBookmarkIds.contains(book.id)
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.primary,
+                                      ),
+                                    )
+                                  : Icon(
+                                      isBookmarked
+                                          ? Icons.bookmark
+                                          : Icons.bookmark_add_outlined,
+                                      size: 16,
+                                      color: AppColors.primary,
+                                    ),
                             ),
                           ),
                         ),

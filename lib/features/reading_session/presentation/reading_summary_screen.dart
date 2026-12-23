@@ -1,165 +1,39 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../core/error/app_exception.dart';
-import '../../home/data/home_service.dart';
-import '../../home/presentation/home_screen.dart';
-import '../../profile/data/profile_repository.dart';
-import '../data/offline_reading_queue_service.dart';
-import '../data/reading_session_manager.dart';
+import '../../../core/navigation/app_navigation.dart';
+import '../../../core/navigation/main_shell_screen.dart';
 import '../data/reading_session_models.dart';
-import '../data/reading_session_repository.dart';
+import 'reading_history_screen.dart';
 
-class ReadingSummaryScreen extends ConsumerStatefulWidget {
+class ReadingSummaryScreen extends StatelessWidget {
   final ReadingSessionSummary summary;
 
   const ReadingSummaryScreen({super.key, required this.summary});
 
-  @override
-  ConsumerState<ReadingSummaryScreen> createState() =>
-      _ReadingSummaryScreenState();
-}
-
-class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
-  late final TextEditingController _pageController = TextEditingController(
-    text: widget.summary.suggestedEndPage.toString(),
-  );
-  late final String _offlineUuid =
-      widget.summary.clientSessionUuid ?? generateClientSessionUuid();
-  bool _saving = false;
-
-  ReadingSession get _session => widget.summary.session;
+  ReadingSession get _session => summary.session;
 
   int get _endPage =>
-      int.tryParse(_pageController.text.trim()) ?? _session.startPage;
+      _session.endPage ??
+      (summary.suggestedEndPage >= _session.startPage
+          ? summary.suggestedEndPage
+          : _session.startPage);
 
-  int get _pagesRead =>
-      (_endPage - _session.startPage).clamp(0, 1 << 30).toInt();
+  int get _pagesRead => summary.pagesRead > 0
+      ? summary.pagesRead
+      : (_endPage - _session.startPage).clamp(0, 1 << 30).toInt();
 
-  @override
-  void initState() {
-    super.initState();
-    _pageController.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final endPage = int.tryParse(_pageController.text.trim());
-    if (endPage == null) {
-      _showMessage('Isi halaman terakhir dengan angka.');
+  void _goHome(BuildContext context) {
+    if (MainShellScreen.isMounted) {
+      MainShellScreen.switchToTab(MainTab.home);
+      Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     }
-    if (endPage < _session.startPage) {
-      _showMessage(
-        'Halaman terakhir tidak boleh lebih kecil dari halaman awal (${_session.startPage}).',
-      );
-      return;
-    }
-    if (_session.pageCount != null &&
-        _session.pageCount! > 0 &&
-        endPage > _session.pageCount!) {
-      _showMessage(
-        'Halaman terakhir tidak boleh melebihi total halaman buku (${_session.pageCount}).',
-      );
-      return;
-    }
-
-    setState(() => _saving = true);
-    final endTime = _session.endTime ?? DateTime.now();
-    final duration = _session.elapsedSeconds;
-    final startTime =
-        _session.startTime ?? endTime.subtract(Duration(seconds: duration));
-
-    try {
-      final repo = ref.read(readingSessionRepositoryProvider);
-      final result = widget.summary.isOfflinePending
-          ? await repo.syncOffline(
-              clientSessionUuid: _offlineUuid,
-              bookId: _session.bookId,
-              startTime: startTime,
-              endTime: endTime,
-              durationSeconds: duration,
-              startPage: _session.startPage,
-              endPage: endPage,
-            )
-          : await repo.complete(_session.id, endPage);
-      ReadingSessionManager.instance.syncFromSummary(result);
-      await ref.read(offlineReadingQueueServiceProvider).clearActiveSnapshot();
-      ref.invalidate(homeDataProvider);
-      ref.invalidate(profileOverviewProvider(null));
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
-        (route) => false,
-      );
-    } on NetworkException {
-      final queue = ref.read(offlineReadingQueueServiceProvider);
-      await queue.enqueueSyncOfflineSession(
-        clientSessionUuid: _offlineUuid,
-        bookId: _session.bookId,
-        startTime: startTime,
-        endTime: endTime,
-        durationSeconds: duration,
-        startPage: _session.startPage,
-        endPage: endPage,
-        relatedSessionId: widget.summary.isOfflinePending ? null : _session.id,
-      );
-      await queue.clearActiveSnapshot();
-      if (!mounted) return;
-      _showMessage(
-        'Koneksi terputus. Sesi tersimpan lokal & akan disinkronkan otomatis saat online.',
-      );
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
-        (route) => false,
-      );
-    } on AppException catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _closeWithoutSaving() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      if (!widget.summary.isOfflinePending) {
-        await ref.read(readingSessionRepositoryProvider).reopen(_session.id);
-      }
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
-        (route) => false,
-      );
-    } on NetworkException {
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
-        (route) => false,
-      );
-    } on AppException catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(
+    Navigator.pushAndRemoveUntil(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+      MaterialPageRoute(builder: (context) => const MainShellScreen()),
+      (route) => false,
+    );
   }
 
   @override
@@ -172,25 +46,44 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Header Top Bar
               _buildHeader(context),
               const SizedBox(height: 16),
-
-              // 2. Hero Celebration Card
               _buildCelebrationCard(),
               const SizedBox(height: 20),
-
-              // 3. Session Statistics Section
               _buildStatisticsSection(),
-              const SizedBox(height: 16),
-
-              // 4. Session Reflection & Log Card
-              _buildLogReflectionCard(),
+              if (summary.isOfflinePending) ...[
+                const SizedBox(height: 14),
+                _buildOfflineNotice(),
+              ],
               const SizedBox(height: 24),
-
-              // 5. Save Button
-              _buildSaveButton(context),
-              const SizedBox(height: 16),
+              _buildHomeButton(context),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ReadingHistoryScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.history_rounded,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
+                  label: const Text(
+                    'Lihat Riwayat Sesi',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -198,15 +91,12 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
     );
   }
 
-  // --- WIDGET BUILDERS ---
-
   Widget _buildHeader(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Close Button (X)
         GestureDetector(
-          onTap: _closeWithoutSaving,
+          onTap: () => _goHome(context),
           child: Container(
             padding: const EdgeInsets.all(8),
             decoration: const BoxDecoration(
@@ -220,16 +110,14 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
             ),
           ),
         ),
-
-        // Badge Status Sesi Selesai
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
             color: AppColors.streakGreenBg,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Row(
-            children: const [
+          child: const Row(
+            children: [
               Icon(Icons.circle, size: 8, color: AppColors.streakGreen),
               SizedBox(width: 6),
               Text(
@@ -243,26 +131,16 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
             ],
           ),
         ),
-
-        // Help Button (?)
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: const Icon(
-            Icons.help_outline_rounded,
-            color: AppColors.textSecondary,
-            size: 18,
-          ),
-        ),
+        const SizedBox(width: 34),
       ],
     );
   }
 
   Widget _buildCelebrationCard() {
+    final firstName = summary.userName.trim().isNotEmpty
+        ? summary.userName.trim().split(' ').first
+        : 'Pembaca';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -277,7 +155,6 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
       ),
       child: Column(
         children: [
-          // Fire Icon Avatar with Sparkles Badge
           Stack(
             clipBehavior: Clip.none,
             children: [
@@ -320,12 +197,10 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
             ],
           ),
           const SizedBox(height: 16),
-
-          // Title
           Text(
-            'Kerja Membaca yang\nHebat, ${widget.summary.userName.split(' ').first}!',
+            'Kerja Membaca yang\nHebat, $firstName!',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
               fontFamily: 'Serif',
@@ -334,20 +209,18 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
             ),
           ),
           const SizedBox(height: 8),
-
-          // Subtitle
-          const Text(
-            'Sesi membacamu telah tercatat ke streak\nharian dan menambah ketenangan batinmu.',
+          Text(
+            summary.bookCompleted
+                ? 'Selamat! Kamu telah menyelesaikan buku ini dan mencatat sesi membacamu.'
+                : 'Sesi membacamu telah tercatat ke streak harian dan menambah ketenangan batinmu.',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 16),
-
-          // Book Tag Chip
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -393,11 +266,15 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
   }
 
   Widget _buildStatisticsSection() {
+    final speedText = _pagesRead == 0
+        ? '-'
+        : (_session.elapsedSeconds / 60 / _pagesRead).toStringAsFixed(1);
+
     return Column(
       children: [
-        Row(
+        const Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: const [
+          children: [
             Text(
               'STATISTIK SESI',
               style: TextStyle(
@@ -418,15 +295,13 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
           ],
         ),
         const SizedBox(height: 10),
-
-        // 3 Metric Cards
         Row(
           children: [
             Expanded(
               child: _buildMetricCard(
                 icon: Icons.timer_outlined,
                 label: 'Durasi',
-                value: '${widget.summary.durationMinutes}',
+                value: '${summary.durationMinutes}',
                 unit: 'Mnt',
               ),
             ),
@@ -444,18 +319,13 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
               child: _buildMetricCard(
                 icon: Icons.speed_rounded,
                 label: 'Kecepatan',
-                value: _pagesRead == 0
-                    ? '-'
-                    : (_session.elapsedSeconds / 60 / _pagesRead)
-                          .toStringAsFixed(1),
+                value: speedText,
                 unit: 'm/hal',
               ),
             ),
           ],
         ),
         const SizedBox(height: 8),
-
-        // Progress Bar Page Progress
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -500,7 +370,46 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
             ],
           ),
         ),
-        if (widget.summary.comparisonMessage.isNotEmpty) ...[
+        if (summary.streak != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF3EC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFF3E3D8)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.local_fire_department,
+                  size: 16,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Streak Saat Ini: ${summary.streak!.currentStreak} Hari',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                Text(
+                  'Rekor ${summary.streak!.longestStreak} Hari',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (summary.comparisonMessage.isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
             width: double.infinity,
@@ -526,18 +435,18 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.summary.comparisonMessage,
+                        summary.comparisonMessage,
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: AppColors.streakGreen,
                         ),
                       ),
-                      if (widget.summary.avgDurationMinutes > 0 ||
-                          widget.summary.avgPagesRead > 0) ...[
+                      if (summary.avgDurationMinutes > 0 ||
+                          summary.avgPagesRead > 0) ...[
                         const SizedBox(height: 2),
                         Text(
-                          'Rata-ratamu: ${widget.summary.avgDurationMinutes.toStringAsFixed(1)} mnt/sesi • ${widget.summary.avgPagesRead.toStringAsFixed(1)} hal/sesi',
+                          'Rata-ratamu: ${summary.avgDurationMinutes.toStringAsFixed(1)} mnt/sesi • ${summary.avgPagesRead.toStringAsFixed(1)} hal/sesi',
                           style: const TextStyle(
                             fontSize: 10.5,
                             color: AppColors.textSecondary,
@@ -552,6 +461,34 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildOfflineNotice() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.tagOrangeBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 16, color: AppColors.primary),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Koneksi terputus. Sesi tersimpan lokal & akan disinkronkan otomatis saat online.',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -573,7 +510,7 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
         children: [
           Container(
             padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: AppColors.tagOrangeBg,
               shape: BoxShape.circle,
             ),
@@ -615,114 +552,14 @@ class _ReadingSummaryScreenState extends ConsumerState<ReadingSummaryScreen> {
     );
   }
 
-  Widget _buildLogReflectionCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: const [
-              Icon(
-                Icons.edit_note_rounded,
-                size: 18,
-                color: AppColors.streakGreen,
-              ),
-              SizedBox(width: 6),
-              Text(
-                'Refleksi Sesi & Log Akhir',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Catat Halaman Terakhir',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        'Perbarui penanda buku otomatis',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Text(
-                  'Hal.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 55,
-                  height: 36,
-                  child: TextField(
-                    controller: _pageController,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                      fillColor: const Color(0xFFF1ECE6),
-                      filled: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSaveButton(BuildContext context) {
+  Widget _buildHomeButton(BuildContext context) {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: _saving ? null : _save,
-        icon: const Icon(Icons.check_circle, size: 18, color: Colors.white),
+        onPressed: () => _goHome(context),
+        icon: const Icon(Icons.home_rounded, size: 18, color: Colors.white),
         label: const Text(
-          'Simpan & Kembali ke Beranda',
+          'Kembali ke Beranda',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,

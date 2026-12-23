@@ -202,6 +202,42 @@ class ReadingSessionRepository {
     );
   }
 
+  Future<List<ReadingBookHistoryItem>> fetchBookHistory({String? status}) async {
+    final data = await runGraphQL(
+      _client,
+      r'''
+      query($status: String) {
+        readingBookHistory(status: $status) {
+          id
+          status
+          currentPage
+          lastSessionAt
+          book {
+            id
+            title
+            cover_id
+            cover_url
+            page_count
+            authors { author_name }
+            subjects { id name }
+          }
+        }
+      }
+      ''',
+      variables: {
+        if (status != null && status.isNotEmpty) 'status': status,
+      },
+    );
+    final rawList = (data['readingBookHistory'] as List?) ?? const [];
+    return rawList
+        .map(
+          (e) => ReadingBookHistoryItem.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList();
+  }
+
   Future<ActiveReadingSessionPayload> _activeMutation(
     String field,
     String argName,

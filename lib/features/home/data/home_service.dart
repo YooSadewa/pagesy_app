@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 
-import '../../../core/network/graphql_client.dart'; 
+import '../../../core/network/graphql_client.dart';
+import '../../../core/utils/timezone_helper.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
 
 const String _getHomeDataQuery = r"""
@@ -34,8 +35,8 @@ const String _getHomeDataQuery = r"""
     }
   }
 
-  query GetHomeData {
-    homeData {
+  query GetHomeData($tz: String) {
+    homeData(timezone: $tz) {
       user {
         id
         name
@@ -52,6 +53,13 @@ const String _getHomeDataQuery = r"""
         canRevive
         revivalDeadline
         atRiskSince
+      }
+      streakProgress {
+        today_duration_seconds
+        streak_threshold_seconds
+        is_streak_safe
+        seconds_to_streak
+        progress_percentage
       }
       unreadNotificationsCount
       readingBooks {
@@ -81,6 +89,7 @@ class HomeService {
   Future<Map<String, dynamic>> fetchHomeData() async {
     final r = await _client.query(QueryOptions(
       document: gql(_getHomeDataQuery),
+      variables: {'tz': DeviceTimezoneResolver.currentTimezone()},
       fetchPolicy: FetchPolicy.networkOnly,
     ));
     return _unwrap(r, 'homeData');
@@ -113,7 +122,6 @@ final homeServiceProvider = Provider<HomeService>((ref) {
   return HomeService(ref.read(graphQLClientProvider).value);
 });
 
-final homeDataProvider =
-    FutureProvider.autoDispose<Map<String, dynamic>>((ref) {
+final homeDataProvider = FutureProvider<Map<String, dynamic>>((ref) {
   return ref.read(homeServiceProvider).fetchHomeData();
 });

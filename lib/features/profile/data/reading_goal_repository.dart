@@ -11,7 +11,7 @@ final readingGoalRepositoryProvider = Provider<ReadingGoalRepository>((ref) {
   return ReadingGoalRepository(clientNotifier);
 });
 
-final readingGoalsProvider = FutureProvider.autoDispose<List<ReadingGoalModel>>(
+final readingGoalsProvider = FutureProvider<List<ReadingGoalModel>>(
   (ref) async {
     final repo = ref.watch(readingGoalRepositoryProvider);
     return repo.fetchReadingGoals();

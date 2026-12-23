@@ -9,15 +9,24 @@ import '../data/friend_models.dart';
 import '../data/friends_service.dart';
 import 'friends_providers.dart';
 
-class FriendProfileScreen extends ConsumerWidget {
+class FriendProfileScreen extends ConsumerStatefulWidget {
   // Data teman yang dikirim dari halaman Daftar Teman
   final Map<String, dynamic> friend;
 
   const FriendProfileScreen({super.key, required this.friend});
 
+  @override
+  ConsumerState<FriendProfileScreen> createState() =>
+      _FriendProfileScreenState();
+}
+
+class _FriendProfileScreenState extends ConsumerState<FriendProfileScreen> {
+  bool _isRemoving = false;
+
   // Konfirmasi lalu hapus teman lewat API
-  Future<void> _confirmRemove(BuildContext context, WidgetRef ref) async {
-    final name = friend['name'] as String;
+  Future<void> _confirmRemove(BuildContext context) async {
+    if (_isRemoving) return;
+    final name = widget.friend['name'] as String;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -39,26 +48,32 @@ class FriendProfileScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (ok != true || !context.mounted) return;
+    if (ok != true || !mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
+    setState(() => _isRemoving = true);
 
     String message;
     var success = false;
     try {
       await ref
           .read(friendsServiceProvider)
-          .removeFriend(friend['id'] as String);
+          .removeFriend(widget.friend['id'] as String);
       ref.invalidate(myFriendsProvider);
+      ref.invalidate(headerInfoProvider);
+      ref.invalidate(suggestedUsersProvider);
       message = '$name dihapus dari daftar teman';
       success = true;
     } on FriendsException catch (e) {
       message = e.message;
     } catch (_) {
       message = 'Terjadi kesalahan. Coba lagi.';
+    } finally {
+      if (mounted) setState(() => _isRemoving = false);
     }
 
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(this.context);
+    final navigator = Navigator.of(this.context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -83,10 +98,10 @@ class FriendProfileScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = friend['id'] as String;
+  Widget build(BuildContext context) {
+    final id = widget.friend['id'] as String;
     final profileAsync = ref.watch(friendProfileProvider(id));
-    final bool isOnline = friend['isOnline'] == true;
+    final bool isOnline = widget.friend['isOnline'] == true;
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF7F2),
@@ -101,7 +116,7 @@ class FriendProfileScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              friend['username'],
+              widget.friend['username'],
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black),
             ),
             Row(
@@ -128,41 +143,52 @@ class FriendProfileScreen extends ConsumerWidget {
           IconButton(icon: const Icon(Icons.more_vert, color: Colors.black87), onPressed: () {}),
         ],
       ),
-      body: profileAsync.when(
-        loading: () => const FriendProfileSkeleton(),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  e.toString(),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+      body: RefreshIndicator(
+        color: const Color(0xFFC05621),
+        onRefresh: () => ref.refresh(friendProfileProvider(id).future),
+        child: profileAsync.when(
+          loading: () => const FriendProfileSkeleton(),
+          error: (e, _) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.72,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        e.toString(),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: () => ref.invalidate(friendProfileProvider(id)),
+                        child: const Text('Coba lagi'),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => ref.invalidate(friendProfileProvider(id)),
-                  child: const Text('Coba lagi'),
-                ),
-              ],
+              ),
             ),
           ),
+          data: (p) => _buildBody(context, p),
         ),
-        data: (p) => _buildBody(context, ref, p),
       ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.social),
     );
   }
 
-  Widget _buildBody(BuildContext context, WidgetRef ref, FriendProfile p) {
+  Widget _buildBody(BuildContext context, FriendProfile p) {
     final hasStreak = p.currentStreak > 0;
     final total = p.totalBooks + p.myBooks;
     final ratio = total == 0 ? 0.5 : p.totalBooks / total;
     final reading = p.reading.isNotEmpty ? p.reading.first : null;
 
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16.0),
       child: Column(
         children: [
@@ -188,7 +214,7 @@ class FriendProfileScreen extends ConsumerWidget {
                           final avatarUrl =
                               AppHeader.resolveAvatarUrl(p.avatarPath);
                           final initials = Text(
-                            friend['avatar'] ?? '?',
+                            widget.friend['avatar'] ?? '?',
                             style: const TextStyle(
                               fontSize: 32,
                               color: Color(0xFF8B4513),
@@ -247,15 +273,27 @@ class FriendProfileScreen extends ConsumerWidget {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed: () => _confirmRemove(context, ref),
+                    onPressed: _isRemoving ? null : () => _confirmRemove(context),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFC05621),
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    icon: const Icon(Icons.check, size: 18),
-                    label: const Text('Teman Membaca', style: TextStyle(fontWeight: FontWeight.bold)),
+                    icon: _isRemoving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check, size: 18),
+                    label: Text(
+                      _isRemoving ? 'Menghapus...' : 'Teman Membaca',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
               ],

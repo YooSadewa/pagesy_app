@@ -19,6 +19,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   bool _isReviving = false;
   bool _isMarkingAll = false;
+  bool _hasChanges = false;
 
   Future<void> _reviveFromNotification(UserNotificationItem item) async {
     if (_isReviving) return;
@@ -31,6 +32,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       if (!item.isRead && item.id.isNotEmpty) {
         await ref.read(notificationRepositoryProvider).markAsRead(item.id);
       }
+      _hasChanges = true;
       ref.invalidate(notificationsListProvider);
       ref.invalidate(homeDataProvider);
       ref.invalidate(profileOverviewProvider(null));
@@ -61,6 +63,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     setState(() => _isMarkingAll = true);
     try {
       await ref.read(notificationRepositoryProvider).markAllAsRead();
+      _hasChanges = true;
       ref.invalidate(notificationsListProvider);
       ref.invalidate(homeDataProvider);
       ref.invalidate(profileOverviewProvider(null));
@@ -78,6 +81,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (item.isRead || item.id.isEmpty) return;
     try {
       await ref.read(notificationRepositoryProvider).markAsRead(item.id);
+      _hasChanges = true;
       ref.invalidate(notificationsListProvider);
       ref.invalidate(homeDataProvider);
       ref.invalidate(profileOverviewProvider(null));
@@ -112,7 +116,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: () => Navigator.pop(context, _hasChanges),
         ),
         title: const Text(
           'Notifikasi',
@@ -125,14 +129,37 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         actions: [
           TextButton(
             onPressed: _isMarkingAll ? null : _markAllRead,
-            child: const Text(
-              'Tandai Dibaca',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
+            child: _isMarkingAll
+                ? const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'Menandai...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  )
+                : const Text(
+                    'Tandai Dibaca',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
           ),
         ],
       ),
@@ -141,71 +168,92 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           itemCount: 6,
           withAvatar: false,
         ),
-        error: (err, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  err is ApiException
-                      ? err.message
-                      : 'Gagal memuat notifikasi.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: () => ref.invalidate(notificationsListProvider),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+        error: (err, _) => RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () => ref.refresh(notificationsListProvider.future),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.72,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        err is ApiException
+                            ? err.message
+                            : 'Gagal memuat notifikasi.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () =>
+                            ref.invalidate(notificationsListProvider),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
                   ),
-                  child: const Text('Coba Lagi'),
                 ),
-              ],
+              ),
             ),
           ),
         ),
         data: (items) {
           if (items.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: const BoxDecoration(
-                        color: AppColors.tagOrangeBg,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.notifications_none_rounded,
-                        size: 36,
-                        color: AppColors.primary,
+            return RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () => ref.refresh(notificationsListProvider.future),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.72,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: const BoxDecoration(
+                              color: AppColors.tagOrangeBg,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.notifications_none_rounded,
+                              size: 36,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Belum ada notifikasi',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Pengingat saat streak at risk akan muncul di sini.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Belum ada notifikasi',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Pengingat saat streak at risk akan muncul di sini.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -218,6 +266,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               await ref.read(notificationsListProvider.future);
             },
             child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),

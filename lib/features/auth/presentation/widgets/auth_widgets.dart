@@ -140,6 +140,7 @@ class AuthTextField extends StatelessWidget {
   final Widget? trailingLabel;
   final String? errorText; 
   final ValueChanged<String>? onChanged; 
+  final bool enabled;
 
   const AuthTextField({
     super.key,
@@ -153,6 +154,7 @@ class AuthTextField extends StatelessWidget {
     this.trailingLabel,
     this.errorText,
     this.onChanged, 
+    this.enabled = true,
   });
 
   @override
@@ -173,16 +175,18 @@ class AuthTextField extends StatelessWidget {
                 color: Color(0xFF332A24),
               ),
             ),
-            if (trailingLabel != null) trailingLabel!,
+            ?trailingLabel,
           ],
         ),
         const SizedBox(height: 8),
         Container(
           height: 52,
           decoration: BoxDecoration(
-            color: hasError
-                ? const Color(0xFFFFF7F5)
-                : const Color(0xFFF3ECE4),
+            color: !enabled
+                ? const Color(0xFFECE4DC)
+                : (hasError
+                      ? const Color(0xFFFFF7F5)
+                      : const Color(0xFFF3ECE4)),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: hasError
@@ -194,6 +198,7 @@ class AuthTextField extends StatelessWidget {
           child: Center(
             child: TextField(
               controller: controller,
+              enabled: enabled,
               obscureText: obscureText,
               keyboardType: keyboardType,
               onChanged: onChanged,

@@ -193,6 +193,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                             label: 'Kata Sandi Baru',
                             hintText: 'Minimal 8 karakter',
                             controller: _passwordController,
+                            enabled: !_loading,
                             obscureText: _obscurePassword,
                             errorText: _errors['password'],
                             onChanged: (_) =>
@@ -213,9 +214,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                                 color: const Color(0xFF8C7D73),
                                 size: 20,
                               ),
-                              onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
+                              onPressed: _loading
+                                  ? null
+                                  : () => setState(
+                                      () =>
+                                          _obscurePassword = !_obscurePassword,
+                                    ),
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -227,6 +231,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                             label: 'Konfirmasi Kata Sandi',
                             hintText: 'Ulangi kata sandi',
                             controller: _confirmController,
+                            enabled: !_loading,
                             obscureText: _obscureConfirm,
                             errorText: _errors['confirm'],
                             onChanged: (_) =>
@@ -239,9 +244,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                                 color: const Color(0xFF8C7D73),
                                 size: 20,
                               ),
-                              onPressed: () => setState(
-                                () => _obscureConfirm = !_obscureConfirm,
-                              ),
+                              onPressed: _loading
+                                  ? null
+                                  : () => setState(
+                                      () => _obscureConfirm = !_obscureConfirm,
+                                    ),
                             ),
                           ),
                           const SizedBox(height: 24),
@@ -281,7 +288,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                     ),
                     const SizedBox(height: 28),
                     GestureDetector(
-                      onTap: _goToLogin,
+                      onTap: _loading ? null : _goToLogin,
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

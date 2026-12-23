@@ -216,7 +216,7 @@ class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
                           ),
                           shadowColor: const Color(0x33B3674C),
                         ),
-                        onPressed: _openMailApp,
+                        onPressed: _resending ? null : _openMailApp,
                         child: const Text(
                           'Buka Aplikasi Email',
                           style: TextStyle(
@@ -231,14 +231,30 @@ class _CheckEmailScreenState extends ConsumerState<CheckEmailScreen> {
 
                     // Secondary Link: Kirim ulang tautan
                     GestureDetector(
-                      onTap: _resend,
-                      child: Text(
-                        _resending ? 'Mengirim...' : 'Kirim ulang tautan',
-                        style: const TextStyle(
-                          color: primaryTerracotta,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      onTap: _resending ? null : _resend,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_resending) ...[
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: primaryTerracotta,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            _resending ? 'Mengirim...' : 'Kirim ulang tautan',
+                            style: const TextStyle(
+                              color: primaryTerracotta,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 90),

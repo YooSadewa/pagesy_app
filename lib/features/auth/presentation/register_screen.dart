@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/navigation/main_shell_screen.dart';
 import '../data/auth_service.dart';
 import 'check_email_screen.dart';
 import 'widgets/auth_error_banner.dart';
@@ -103,6 +104,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
         );
       } else {
+        MainShellScreen.invalidateAllUserData(ref);
         Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
       }
     } on ApiException catch (e) {
@@ -178,7 +180,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const AuthBackButton(),
+                      AuthBackButton(
+                        onPressed: _loading
+                            ? () {}
+                            : () => Navigator.of(context).maybePop(),
+                      ),
                       const PagesyPillBadge(),
                     ],
                   ),
@@ -212,6 +218,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     label: 'Nama',
                     hintText: 'contoh: Bima Sakti',
                     controller: _nameController,
+                    enabled: !_loading,
                     errorText: _errors['name'],
                     onChanged: (_) => _clearError('name'),
                     suffixIcon: const Icon(
@@ -227,6 +234,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     label: 'Nama Pengguna',
                     hintText: 'contoh: bima_sakti',
                     controller: _usernameController,
+                    enabled: !_loading,
                     errorText: _errors['username'],
                     onChanged: (_) => _clearError('username'),
                     suffixIcon: const Icon(
@@ -242,6 +250,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     label: 'Alamat Email',
                     hintText: 'nama@email.com',
                     controller: _emailController,
+                    enabled: !_loading,
                     keyboardType: TextInputType.emailAddress,
                     errorText: _errors['email'],
                     onChanged: (_) => _clearError('email'),
@@ -258,6 +267,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     label: 'Kata Sandi',
                     hintText: 'Minimal 8 karakter',
                     controller: _passwordController,
+                    enabled: !_loading,
                     obscureText: _obscurePassword,
                     errorText: _errors['password'],
                     onChanged: (_) => setState(() => _errors.remove('password')),
@@ -277,11 +287,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         color: const Color(0xFF8C7D73),
                         size: 20,
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscurePassword = !_obscurePassword;
-                        });
-                      },
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -349,6 +361,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     label: 'Konfirmasi Kata Sandi',
                     hintText: 'Ulangi kata sandi',
                     controller: _confirmPasswordController,
+                    enabled: !_loading,
                     obscureText: _obscureConfirmPassword,
                     errorText: _errors['confirm'],
                     onChanged: (_) => _clearError('confirm'),
@@ -360,11 +373,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         color: const Color(0xFF8C7D73),
                         size: 20,
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscureConfirmPassword = !_obscureConfirmPassword;
-                        });
-                      },
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _obscureConfirmPassword =
+                                    !_obscureConfirmPassword;
+                              });
+                            },
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -386,11 +402,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             color: Color(0xFFC7B8AA),
                             width: 1.5,
                           ),
-                          onChanged: (val) {
-                            setState(() {
-                              _agreeTerms = val ?? false;
-                            });
-                          },
+                          onChanged: _loading
+                              ? null
+                              : (val) {
+                                  setState(() {
+                                    _agreeTerms = val ?? false;
+                                  });
+                                },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -495,7 +513,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: () => Navigator.of(context).maybePop(),
+                        onTap: _loading
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
                         child: const Text(
                           'Masuk di sini',
                           style: TextStyle(
