@@ -72,7 +72,7 @@ jobs:
 
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             BUILD_NAME="${GITHUB_REF#refs/tags/v}"
-            ARGS+=("--build-name=${BUILD_NAME}")
+            ARGS+=("--build-name=${BUILD_NAME}" "--dart-define=APP_VERSION=${BUILD_NAME}")
           fi
 
           if [ -n "$GRAPHQL_URL" ]; then

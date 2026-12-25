@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/navigation/main_shell_screen.dart';
+import '../../../core/widgets/app_version_text.dart';
 import '../data/auth_service.dart'; // sesuaikan path
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
@@ -449,23 +450,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     // Subtle Footer Watermark
                     Opacity(
                       opacity: 0.65,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Column(
                         children: [
-                          Image.asset(
-                            'assets/images/pagesy_icon.png',
-                            height: 14,
-                            color: const Color(0xFF9E8F84),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Image.asset(
+                                'assets/images/pagesy_icon.png',
+                                height: 14,
+                                color: const Color(0xFF9E8F84),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Pagesy • Ruang Tenang Para Pembaca',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF9E8F84),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Pagesy • Ruang Tenang Para Pembaca',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: Color(0xFF9E8F84),
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+                          const SizedBox(height: 6),
+                          const AppVersionText(),
                         ],
                       ),
                     ),

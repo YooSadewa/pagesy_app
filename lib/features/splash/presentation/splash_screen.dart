@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/navigation/main_shell_screen.dart';
+import '../../../core/widgets/app_version_text.dart';
 import '../../auth/data/auth_service.dart';
 import '../../auth/presentation/login_screen.dart';
 
@@ -144,15 +145,33 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               _navigateToNext();
             }
           },
-          child: Center(
-            child: Image.asset(
-              'assets/splash/splash_$frameStr.png',
-              fit: BoxFit.contain,
-              width: double.infinity,
-              height: double.infinity,
-              alignment: Alignment.center,
-              gaplessPlayback: true,
-            ),
+          child: Stack(
+            children: [
+              Center(
+                child: Image.asset(
+                  'assets/splash/splash_$frameStr.png',
+                  fit: BoxFit.contain,
+                  width: double.infinity,
+                  height: double.infinity,
+                  alignment: Alignment.center,
+                  gaplessPlayback: true,
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 20),
+                    child: Center(
+                      child: AppVersionText(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

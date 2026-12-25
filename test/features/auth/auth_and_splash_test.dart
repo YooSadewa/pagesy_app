@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
+import 'package:pagesy_frontend/core/constants/app_constants.dart';
 import 'package:pagesy_frontend/core/storage/secure_storage.dart';
 import 'package:pagesy_frontend/features/auth/data/auth_service.dart';
 import 'package:pagesy_frontend/features/auth/presentation/check_email_screen.dart';
@@ -121,6 +122,49 @@ void main() {
 
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.byType(HomeScreen), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'SplashScreen menampilkan teks versi aplikasi di bagian bawah',
+    (tester) async {
+      final auth = _FakeAuthService(sessionValid: false);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authServiceProvider.overrideWithValue(auth),
+          ],
+          child: const MaterialApp(home: SplashScreen()),
+        ),
+      );
+
+      expect(find.text('Versi ${AppConstants.appVersion}'), findsOneWidget);
+
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2600));
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'LoginScreen menampilkan teks versi aplikasi di bagian bawah',
+    (tester) async {
+      final auth = _FakeAuthService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authServiceProvider.overrideWithValue(auth)],
+          child: const MaterialApp(home: LoginScreen()),
+        ),
+      );
+
+      expect(find.text('Versi ${AppConstants.appVersion}'), findsOneWidget);
     },
   );
 
