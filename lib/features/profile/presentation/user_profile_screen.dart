@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/navigation/main_shell_screen.dart';
+import '../../../core/services/app_update_service.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_skeleton.dart';
+import '../../../core/widgets/app_update_dialog.dart';
 import '../../../core/widgets/book_status_badge.dart';
 import '../../books/data/book_model.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
@@ -295,6 +298,65 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   bool _showDuration = true;
   bool _isRevivingStreak = false;
+  bool _isCheckingUpdate = false;
+  String _installedVersion = AppConstants.appVersion;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() async {
+      final version = await ref
+          .read(appUpdateServiceProvider)
+          .getInstalledVersion();
+      if (mounted) {
+        setState(() => _installedVersion = version);
+      }
+    });
+  }
+
+  Future<void> _handleCheckAppUpdate() async {
+    if (_isCheckingUpdate) return;
+    setState(() => _isCheckingUpdate = true);
+    try {
+      final service = ref.read(appUpdateServiceProvider);
+      final info = await service.checkForUpdate(respectDismissed: false);
+      if (!mounted) return;
+      if (info == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Gagal memeriksa pembaruan. Coba lagi nanti.'),
+            ),
+          );
+        return;
+      }
+      if (!info.updateAvailable) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Aplikasi sudah versi terbaru (v${info.currentVersion}).',
+              ),
+            ),
+          );
+        return;
+      }
+      await AppUpdateDialog.show(context, info: info, service: service);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Gagal memeriksa pembaruan. Coba lagi nanti.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _isCheckingUpdate = false);
+    }
+  }
 
   Future<void> _handleReviveStreak() async {
     if (_isRevivingStreak) return;
@@ -494,7 +556,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   const SizedBox(height: 20),
                 ],
 
-                // 8. Keluar dari akun
+                // 8. Pembaruan Aplikasi
+                _buildAppUpdateCard(),
+                const SizedBox(height: 16),
+
+                // 9. Keluar dari akun
                 _buildLogoutButton(),
                 const SizedBox(height: 8),
               ],
@@ -2037,6 +2103,83 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppUpdateCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: _cardDecoration(radius: 16),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(
+              color: AppColors.tagOrangeBg,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.system_update_rounded,
+              color: AppColors.primary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Pembaruan Aplikasi',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Versi terpasang: v$_installedVersion',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: _isCheckingUpdate ? null : _handleCheckAppUpdate,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: BorderSide(color: AppColors.primary.withValues(alpha: 0.45)),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: _isCheckingUpdate
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.primary,
+                    ),
+                  )
+                : const Text(
+                    'Cek Update',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
           ),
         ],
       ),

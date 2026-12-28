@@ -14,6 +14,8 @@ import '../../features/profile/data/profile_repository.dart';
 import '../../features/profile/data/reading_goal_repository.dart';
 import '../../features/profile/presentation/user_profile_screen.dart';
 import '../../features/reading_session/presentation/reading_session_screen.dart';
+import '../services/app_update_service.dart';
+import '../widgets/app_update_dialog.dart';
 import 'app_navigation.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
@@ -55,6 +57,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   late final Set<MainTab> _visitedTabs;
   Timer? _midnightTimer;
   late String _lastDateKey;
+  bool _didCheckUpdate = false;
+  bool _isCheckingUpdate = false;
 
   @override
   void initState() {
@@ -66,9 +70,35 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(mainTabProvider.notifier).setTab(widget.initialTab);
+        _maybeCheckAppUpdate();
       }
     });
     _scheduleMidnightCheck();
+  }
+
+  Future<void> _maybeCheckAppUpdate() async {
+    if (_didCheckUpdate || _isCheckingUpdate || !mounted) return;
+    if (!ref.read(appStartupUpdateCheckEnabledProvider)) return;
+
+    _isCheckingUpdate = true;
+    try {
+      final service = ref.read(appUpdateServiceProvider);
+      final info = await service.checkForUpdate(respectDismissed: true);
+      if (!mounted || info == null || !info.updateAvailable) return;
+
+      // Tunggu sebentar jika ada modal lain (mis. streak revival) yang lebih dulu tampil.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+
+      _didCheckUpdate = true;
+      await AppUpdateDialog.show(context, info: info, service: service);
+    } catch (_) {
+      // Abaikan error cek update otomatis agar tidak mengganggu pengguna.
+    } finally {
+      _isCheckingUpdate = false;
+    }
   }
 
   @override
