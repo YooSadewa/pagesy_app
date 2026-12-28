@@ -8,6 +8,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:graphql_flutter/graphql_flutter.dart';
 
 import '../../../core/navigation/app_navigation.dart';
+import '../../../core/navigation/main_shell_screen.dart';
+import '../../friends/presentation/friend_requests_screen.dart';
 import '../presentation/notifications_screen.dart';
 import 'notification_repository.dart';
 
@@ -33,6 +35,8 @@ class FcmService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  bool _pendingNotificationNavigation = false;
+  String? _pendingNotificationAction;
   GraphQLClient? _activeClient;
   VoidCallback? _onForegroundNotificationCallback;
 
@@ -81,8 +85,11 @@ class FcmService {
 
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
+        _pendingNotificationNavigation = true;
+        _pendingNotificationAction =
+            initialMessage.data['action']?.toString();
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _handleNotificationTap(initialMessage);
+          flushPendingNavigation();
         });
       }
 
@@ -186,6 +193,47 @@ class FcmService {
   }
 
   void _handleNotificationTap(RemoteMessage message) {
+    final action = message.data['action']?.toString();
+    _navigateForAction(action);
+  }
+
+  void flushPendingNavigation() {
+    if (!_pendingNotificationNavigation) return;
+    final nav = appNavigatorKey.currentState;
+    if (nav == null) return;
+
+    final action = _pendingNotificationAction;
+    _pendingNotificationNavigation = false;
+    _pendingNotificationAction = null;
+    _navigateForAction(action);
+  }
+
+  void _navigateForAction(String? action) {
+    if (action == 'OPEN_SESSION' && MainShellScreen.isMounted) {
+      MainShellScreen.switchToTab(MainTab.session);
+      final nav = appNavigatorKey.currentState;
+      if (nav != null && nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      }
+      return;
+    }
+    if (action == 'OPEN_SOCIAL' && MainShellScreen.isMounted) {
+      MainShellScreen.switchToTab(MainTab.social);
+      final nav = appNavigatorKey.currentState;
+      if (nav != null && nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      }
+      return;
+    }
+    if (action == 'OPEN_FRIEND_REQUESTS') {
+      final nav = appNavigatorKey.currentState;
+      if (nav != null) {
+        nav.push(
+          MaterialPageRoute(builder: (_) => const FriendRequestsScreen()),
+        );
+        return;
+      }
+    }
     _openNotificationsScreen();
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_skeleton.dart';
 import '../../auth/data/auth_service.dart' show ApiException;
+import '../../friends/presentation/friend_requests_screen.dart';
 import '../../home/data/home_service.dart';
 import '../../profile/data/profile_repository.dart';
 import '../data/notification_repository.dart';
@@ -273,12 +274,30 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               itemBuilder: (context, index) {
                 final item = items[index];
                 final showReviveBtn =
-                    item.isStreakAtRisk &&
+                    item.supportsReviveAction &&
                     (liveCanRevive || (homeStreak == null && item.canRevive));
+                final isWarmHighlighted =
+                    item.isStreakAtRisk ||
+                    item.isStreakReminder ||
+                    item.isStreakRevivalLastChance ||
+                    item.isSessionAutoClosed ||
+                    item.isFriendRequestReceived ||
+                    item.isFriendRequestAccepted;
 
                 return InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => _markSingleRead(item),
+                  onTap: () async {
+                    await _markSingleRead(item);
+                    if (!context.mounted) return;
+                    if (item.isFriendRequestReceived) {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const FriendRequestsScreen(),
+                        ),
+                      );
+                    }
+                  },
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -301,7 +320,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                             Container(
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
-                                color: item.isStreakAtRisk
+                                color: isWarmHighlighted
                                     ? const Color(0xFFFDECE3)
                                     : (item.isStreakExpired
                                           ? const Color(0xFFEDE8E2)
@@ -309,11 +328,20 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                item.isStreakAtRisk
+                                (item.isStreakAtRisk ||
+                                        item.isStreakRevivalLastChance)
                                     ? Icons.local_fire_department
-                                    : (item.isStreakExpired
-                                          ? Icons.local_fire_department_outlined
-                                          : Icons.notifications_active_outlined),
+                                    : (item.isStreakReminder
+                                          ? Icons.timer_outlined
+                                          : (item.isSessionAutoClosed
+                                                ? Icons.pause_circle_outline_rounded
+                                                : (item.isFriendRequestReceived
+                                                      ? Icons.person_add_alt_1_rounded
+                                                      : (item.isFriendRequestAccepted
+                                                            ? Icons.people_alt_rounded
+                                                            : (item.isStreakExpired
+                                                                  ? Icons.local_fire_department_outlined
+                                                                  : Icons.notifications_active_outlined))))),
                                 size: 20,
                                 color: item.isStreakExpired
                                     ? AppColors.textMuted

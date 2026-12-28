@@ -34,6 +34,14 @@ class _FakeNotificationRepository extends NotificationRepository {
         revivalQuotaRemaining: 3,
         canRevive: true,
       ),
+      UserNotificationItem(
+        id: '2',
+        type: 'FRIEND_REQUEST_RECEIVED',
+        title: 'Permintaan Pertemanan Baru',
+        message: 'Rina (@rina) mengirim permintaan pertemanan kepadamu.',
+        isRead: false,
+        createdAt: DateTime.now(),
+      ),
     ];
   }
 
@@ -75,6 +83,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Streak Membacamu Sedang At Risk!'), findsOneWidget);
+      expect(find.text('Permintaan Pertemanan Baru'), findsOneWidget);
       expect(find.text('Hidupkan Kembali Streak'), findsOneWidget);
 
       await tester.tap(find.text('Hidupkan Kembali Streak'));

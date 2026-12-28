@@ -8,6 +8,7 @@ import '../../features/friends/presentation/friends_list_screen.dart';
 import '../../features/friends/presentation/friends_providers.dart';
 import '../../features/home/data/home_service.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/notifications/data/fcm_service.dart';
 import '../../features/notifications/data/notification_repository.dart';
 import '../../features/profile/data/account_repository.dart';
 import '../../features/profile/data/profile_repository.dart';
@@ -70,6 +71,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(mainTabProvider.notifier).setTab(widget.initialTab);
+        FcmService.instance.flushPendingNavigation();
         _maybeCheckAppUpdate();
       }
     });

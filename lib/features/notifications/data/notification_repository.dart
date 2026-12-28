@@ -33,7 +33,15 @@ class UserNotificationItem {
   });
 
   bool get isStreakAtRisk => type == 'STREAK_AT_RISK';
+  bool get isStreakReminder => type == 'STREAK_REMINDER';
+  bool get isStreakRevivalLastChance => type == 'STREAK_REVIVAL_LAST_CHANCE';
   bool get isStreakExpired => type == 'STREAK_EXPIRED';
+  bool get isSessionAutoClosed => type == 'SESSION_AUTO_CLOSED';
+  bool get isFriendRequestReceived => type == 'FRIEND_REQUEST_RECEIVED';
+  bool get isFriendRequestAccepted => type == 'FRIEND_REQUEST_ACCEPTED';
+
+  bool get supportsReviveAction =>
+      isStreakAtRisk || isStreakRevivalLastChance;
 
   UserNotificationItem copyWith({bool? isRead, bool? canRevive}) {
     return UserNotificationItem(
