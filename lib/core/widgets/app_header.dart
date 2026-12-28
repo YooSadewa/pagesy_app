@@ -11,6 +11,7 @@ class AppHeader extends StatelessWidget {
     this.avatarPath,
     this.unreadNotificationCount = 0,
     this.onNotificationTap,
+    this.isStreakActive = true,
   });
 
   final String username;
@@ -18,6 +19,7 @@ class AppHeader extends StatelessWidget {
   final String? avatarPath;
   final int unreadNotificationCount;
   final VoidCallback? onNotificationTap;
+  final bool isStreakActive;
 
   static String? resolveAvatarUrl(String? avatarPath) {
     if (avatarPath == null || avatarPath.trim().isEmpty) return null;
@@ -91,9 +93,13 @@ class AppHeader extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(
-                Icons.local_fire_department,
-                color: AppColors.primary,
+              Icon(
+                isStreakActive && streakCount > 0
+                    ? Icons.local_fire_department
+                    : Icons.local_fire_department_outlined,
+                color: isStreakActive && streakCount > 0
+                    ? AppColors.primary
+                    : AppColors.textMuted,
                 size: 16,
               ),
               const SizedBox(width: 4),

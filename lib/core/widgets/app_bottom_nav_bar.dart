@@ -47,23 +47,23 @@ class AppBottomNavBar extends StatelessWidget {
                     : AppColors.textMuted,
               ),
             ),
-            label: 'Home',
+            label: 'Beranda',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.search_rounded),
-            label: 'Search',
+            label: 'Cari',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.timer_outlined),
-            label: 'Session',
+            label: 'Sesi',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.people_outline_rounded),
-            label: 'Social',
+            label: 'Sosial',
           ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.person_outline_rounded),
-            label: 'Profile',
+            label: 'Profil',
           ),
         ],
       ),

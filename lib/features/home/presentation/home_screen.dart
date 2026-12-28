@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pagesy_frontend/core/constants/app_colors.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/network/graphql_client.dart';
@@ -13,6 +14,7 @@ import '../../books/data/book_model.dart';
 import '../../books/data/book_repository.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../books/presentation/pages/recommendation_books_screen.dart';
+import '../../friends/presentation/friends_providers.dart';
 import '../../notifications/data/fcm_service.dart';
 import '../../notifications/data/notification_repository.dart';
 import '../../notifications/presentation/notifications_screen.dart';
@@ -31,7 +33,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final Map<int, bool> _bookmarkedOverrides = <int, bool>{};
   final Set<int> _togglingBookmarkIds = <int>{};
+  final Set<String> _dismissedResetModalKeys = <String>{};
   bool _isRevivingStreak = false;
+  bool _isStreakModalOpen = false;
   bool _didSyncFcm = false;
 
   @override
@@ -127,6 +131,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final activeReadingBook = readingBooks.isNotEmpty ? readingBooks[0] : null;
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _maybeShowStreakModal(data);
+      }
+    });
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -145,6 +155,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   streakCount: currentStreak,
                   avatarPath: avatarPath,
                   unreadNotificationCount: unreadNotificationsCount,
+                  isStreakActive: isStreakSafeToday && currentStreak > 0 && !isAtRisk,
                   onNotificationTap: () async {
                     final changed = await Navigator.push<bool>(
                       context,
@@ -329,6 +340,142 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   // --- WIDGET BUILDERS ---
 
+  Future<void> _maybeShowStreakModal(Map<String, dynamic> data) async {
+    if (!mounted || _isStreakModalOpen) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+
+    final user = data['user'] as Map<String, dynamic>?;
+    final userId = user?['id']?.toString() ?? '0';
+    final streak = data['streak'] as Map<String, dynamic>?;
+    final expiredNotice = data['expiredStreakNotice'] as Map<String, dynamic>?;
+
+    final bool isAtRisk = streak?['isAtRisk'] == true;
+    final bool canRevive = streak?['canRevive'] == true;
+    final int previousStreak = (streak?['previousStreak'] as num?)?.toInt() ?? 0;
+    final int revivalQuota =
+        (streak?['revivalQuotaRemaining'] as num?)?.toInt() ?? 0;
+    final String? revivalDeadline = streak?['revivalDeadline']?.toString();
+    final String? atRiskSince = streak?['atRiskSince']?.toString();
+
+    _StreakModalConfig? config;
+
+    if (isAtRisk && canRevive && previousStreak > 0) {
+      config = _StreakModalConfig(
+        kind: _StreakModalKind.canRevive,
+        key: 'revive_${userId}_${atRiskSince ?? ''}_$previousStreak',
+        previousStreak: previousStreak,
+        revivalQuota: revivalQuota,
+        revivalDeadlineText: _formatRevivalDeadlineText(revivalDeadline),
+      );
+    } else if (isAtRisk && !canRevive && previousStreak > 0) {
+      final modalKey = 'exhausted_${userId}_${atRiskSince ?? ''}_$previousStreak';
+      if (await _isResetModalDismissed(userId, modalKey)) return;
+      config = _StreakModalConfig(
+        kind: _StreakModalKind.quotaExhausted,
+        key: modalKey,
+        previousStreak: previousStreak,
+        revivalQuota: revivalQuota,
+      );
+    } else if (!isAtRisk && expiredNotice != null) {
+      final noticeId = expiredNotice['id']?.toString() ?? '';
+      final noticeData = expiredNotice['data'] as Map<String, dynamic>?;
+      final lostStreak =
+          (noticeData?['previousStreak'] as num?)?.toInt() ?? 0;
+      final noticeQuota =
+          (noticeData?['revivalQuotaRemaining'] as num?)?.toInt() ??
+          revivalQuota;
+      final modalKey = 'expired_${userId}_${noticeId}_$lostStreak';
+      if (await _isResetModalDismissed(userId, modalKey)) return;
+      config = _StreakModalConfig(
+        kind: _StreakModalKind.expiredNotice,
+        key: modalKey,
+        previousStreak: lostStreak,
+        revivalQuota: noticeQuota,
+        noticeId: noticeId,
+        customMessage: expiredNotice['message']?.toString(),
+      );
+    }
+
+    if (config == null || !mounted || _isStreakModalOpen) return;
+    final activeRoute = ModalRoute.of(context);
+    if (activeRoute != null && !activeRoute.isCurrent) return;
+
+    final modalConfig = config;
+    _isStreakModalOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => _StreakStatusModalDialog(
+          config: modalConfig,
+          onRevive: () async {
+            final res = await ref
+                .read(notificationRepositoryProvider)
+                .reviveStreak();
+            _invalidateStreakProviders();
+            if (dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+            }
+            if (mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(res.message)));
+            }
+          },
+          onAcknowledgeReset: () async {
+            await _markResetModalDismissed(userId, modalConfig.key);
+            try {
+              if (modalConfig.kind == _StreakModalKind.quotaExhausted) {
+                await ref
+                    .read(notificationRepositoryProvider)
+                    .acknowledgeStreakReset();
+              } else if (modalConfig.noticeId != null &&
+                  modalConfig.noticeId!.isNotEmpty) {
+                await ref
+                    .read(notificationRepositoryProvider)
+                    .markAsRead(modalConfig.noticeId!);
+              }
+            } catch (_) {
+              // Tetap tutup modal jika offline; status lokal sudah dicatat.
+            }
+            _invalidateStreakProviders();
+            if (dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+            }
+          },
+        ),
+      );
+    } finally {
+      _isStreakModalOpen = false;
+    }
+  }
+
+  Future<bool> _isResetModalDismissed(String userId, String modalKey) async {
+    if (_dismissedResetModalKeys.contains(modalKey)) return true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('acknowledged_streak_reset_$userId') == modalKey;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _markResetModalDismissed(String userId, String modalKey) async {
+    _dismissedResetModalKeys.add(modalKey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('acknowledged_streak_reset_$userId', modalKey);
+    } catch (_) {}
+  }
+
+  void _invalidateStreakProviders() {
+    ref.invalidate(homeDataProvider);
+    ref.invalidate(profileOverviewProvider(null));
+    ref.invalidate(notificationsListProvider);
+    ref.invalidate(headerInfoProvider);
+  }
+
   Future<void> _handleReviveStreak() async {
     if (_isRevivingStreak) return;
     setState(() => _isRevivingStreak = true);
@@ -336,9 +483,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final res = await ref
           .read(notificationRepositoryProvider)
           .reviveStreak();
-      ref.invalidate(homeDataProvider);
-      ref.invalidate(profileOverviewProvider(null));
-      ref.invalidate(notificationsListProvider);
+      _invalidateStreakProviders();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -378,16 +523,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required bool isStreakSafeToday,
     String? revivalDeadline,
   }) {
+    final bool isPadamToday =
+        !isAtRisk && currentStreak > 0 && !isStreakSafeToday;
+    final bool isLitToday =
+        !isAtRisk && currentStreak > 0 && isStreakSafeToday;
+
     final headline = isAtRisk
         ? 'Streak $previousStreak Hari Terancam!'
         : '$currentStreak Hari Beruntun';
     final subtitle = isAtRisk
         ? 'Masa tenggang hingga ${_formatRevivalDeadlineText(revivalDeadline)}'
-        : (currentStreak > 0
-              ? (isStreakSafeToday
-                    ? 'Target membaca hari ini sudah tercapai'
-                    : 'Baca hari ini sebelum jam 00:00 agar streak tetap terjaga')
-              : 'Baca hari ini untuk memulai streak barumu');
+        : (isLitToday
+              ? 'Target membaca 10 menit hari ini sudah tercapai'
+              : (isPadamToday
+                    ? 'Streak padam pukul 00:00 — baca 10 menit hari ini untuk menyalakannya kembali'
+                    : 'Baca minimal 10 menit hari ini untuk memulai streak barumu'));
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -395,13 +545,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         gradient: LinearGradient(
           colors: isAtRisk
               ? const [Color(0xFFFFEDE2), Color(0xFFFFF8F2)]
-              : const [Color(0xFFFFF3EC), Color(0xFFFFF9F5)],
+              : (isLitToday
+                    ? const [Color(0xFFFFF3EC), Color(0xFFFFF9F5)]
+                    : const [Color(0xFFF7F2EC), Color(0xFFFCF9F5)]),
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isAtRisk ? AppColors.primary.withValues(alpha: 0.45) : const Color(0xFFF3E3D8),
+          color: isAtRisk
+              ? AppColors.primary.withValues(alpha: 0.45)
+              : const Color(0xFFF3E3D8),
         ),
       ),
       child: Column(
@@ -411,12 +565,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: isAtRisk ? const Color(0xFFFAD3BE) : const Color(0xFFEED5C7),
+                  color: isAtRisk
+                      ? const Color(0xFFFAD3BE)
+                      : (isLitToday
+                            ? const Color(0xFFEED5C7)
+                            : const Color(0xFFE8E1D9)),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  isAtRisk ? Icons.warning_amber_rounded : Icons.local_fire_department,
-                  color: AppColors.primary,
+                  isAtRisk
+                      ? Icons.warning_amber_rounded
+                      : (isLitToday
+                            ? Icons.local_fire_department
+                            : Icons.local_fire_department_outlined),
+                  color: (isAtRisk || isLitToday)
+                      ? AppColors.primary
+                      : AppColors.textMuted,
                   size: 24,
                 ),
               ),
@@ -587,7 +751,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: safeToday ? AppColors.streakGreenBg : AppColors.tagOrangeBg,
+        color: safeToday
+            ? AppColors.streakGreenBg
+            : (isAlive ? const Color(0xFFEDE8E2) : AppColors.tagOrangeBg),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -596,19 +762,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Icon(
             safeToday
                 ? Icons.check_circle
-                : (isAlive ? Icons.schedule_rounded : Icons.play_circle_outline),
+                : (isAlive
+                      ? Icons.local_fire_department_outlined
+                      : Icons.play_circle_outline),
             size: 12,
-            color: safeToday ? AppColors.streakGreen : AppColors.primary,
+            color: safeToday
+                ? AppColors.streakGreen
+                : (isAlive ? AppColors.textSecondary : AppColors.primary),
           ),
           const SizedBox(width: 4),
           Text(
             safeToday
                 ? 'Streak Hidup'
-                : (isAlive ? 'Baca Hari Ini' : 'Mulai Streak'),
+                : (isAlive ? 'Streak Padam' : 'Mulai Streak'),
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
-              color: safeToday ? AppColors.streakGreen : AppColors.primary,
+              color: safeToday
+                  ? AppColors.streakGreen
+                  : (isAlive ? AppColors.textSecondary : AppColors.primary),
             ),
           ),
         ],
@@ -1155,6 +1327,229 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+enum _StreakModalKind { canRevive, quotaExhausted, expiredNotice }
+
+class _StreakModalConfig {
+  final _StreakModalKind kind;
+  final String key;
+  final int previousStreak;
+  final int revivalQuota;
+  final String? revivalDeadlineText;
+  final String? noticeId;
+  final String? customMessage;
+
+  const _StreakModalConfig({
+    required this.kind,
+    required this.key,
+    required this.previousStreak,
+    required this.revivalQuota,
+    this.revivalDeadlineText,
+    this.noticeId,
+    this.customMessage,
+  });
+}
+
+class _StreakStatusModalDialog extends StatefulWidget {
+  final _StreakModalConfig config;
+  final Future<void> Function() onRevive;
+  final Future<void> Function() onAcknowledgeReset;
+
+  const _StreakStatusModalDialog({
+    required this.config,
+    required this.onRevive,
+    required this.onAcknowledgeReset,
+  });
+
+  @override
+  State<_StreakStatusModalDialog> createState() =>
+      _StreakStatusModalDialogState();
+}
+
+class _StreakStatusModalDialogState extends State<_StreakStatusModalDialog> {
+  bool _submitting = false;
+  String? _errorMessage;
+
+  Future<void> _handlePressed() async {
+    if (_submitting) return;
+    setState(() {
+      _submitting = true;
+      _errorMessage = null;
+    });
+    try {
+      if (widget.config.kind == _StreakModalKind.canRevive) {
+        await widget.onRevive();
+      } else {
+        await widget.onAcknowledgeReset();
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorMessage = 'Terjadi kesalahan. Silakan coba lagi.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = widget.config;
+    final isRevivable = cfg.kind == _StreakModalKind.canRevive;
+
+    final String title;
+    final String body;
+    if (isRevivable) {
+      title = 'Streak Kamu Padam!';
+      body =
+          'Kamu tidak membaca minimal 10 menit kemarin sehingga streak ${cfg.previousStreak} harimu padam.\n\n'
+          'Gunakan 1 kuota revival untuk menyalakan kembali streak sebelum ${cfg.revivalDeadlineText ?? 'pukul 23:59 hari ini'}.';
+    } else if (cfg.kind == _StreakModalKind.quotaExhausted) {
+      title = 'Streak Direset ke 0';
+      body =
+          'Streak ${cfg.previousStreak} harimu telah mati dan direset ke 0 karena kamu melewatkan hari baca kemarin, sedangkan kuota revival bulan ini sudah habis (0/3).\n\n'
+          'Yuk mulai bangun streak baru hari ini dengan membaca minimal 10 menit!';
+    } else {
+      title = 'Streak Hangus & Direset ke 0';
+      body = (cfg.customMessage != null && cfg.customMessage!.trim().isNotEmpty)
+          ? '${cfg.customMessage!}\n\nYuk mulai bangun streak baru hari ini dengan membaca minimal 10 menit!'
+          : 'Streak ${cfg.previousStreak} harimu telah hangus dan direset ke 0 karena tidak dinyalakan kembali sebelum batas waktu berakhir.\n\n'
+                'Yuk mulai bangun streak baru hari ini dengan membaca minimal 10 menit!';
+    }
+
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isRevivable
+                    ? const Color(0xFFFDECE3)
+                    : const Color(0xFFEDE8E2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isRevivable
+                    ? Icons.warning_amber_rounded
+                    : Icons.local_fire_department_outlined,
+                size: 36,
+                color: isRevivable ? AppColors.primary : AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'Serif',
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isRevivable
+                    ? AppColors.tagOrangeBg
+                    : const Color(0xFFFBE9E7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                isRevivable
+                    ? 'Sisa Kuota Revival: ${cfg.revivalQuota}/3'
+                    : (cfg.revivalQuota <= 0
+                          ? 'Kuota Revival Habis (0/3)'
+                          : 'Streak Kembali ke 0'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: isRevivable
+                      ? AppColors.primary
+                      : const Color(0xFF9E3B2B),
+                ),
+              ),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFFB3261E),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _submitting ? null : _handlePressed,
+                icon: _submitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        isRevivable
+                            ? Icons.healing_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: 18,
+                      ),
+                label: Text(
+                  _submitting
+                      ? (isRevivable ? 'Menyalakan Streak...' : 'Memproses...')
+                      : (isRevivable ? 'Gunakan Kuota Revival' : 'Mengerti'),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

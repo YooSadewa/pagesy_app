@@ -33,6 +33,7 @@ class UserNotificationItem {
   });
 
   bool get isStreakAtRisk => type == 'STREAK_AT_RISK';
+  bool get isStreakExpired => type == 'STREAK_EXPIRED';
 
   UserNotificationItem copyWith({bool? isRead, bool? canRevive}) {
     return UserNotificationItem(
@@ -175,6 +176,26 @@ class NotificationRepository {
     }
   ''';
 
+  static const String _acknowledgeStreakResetMutation = r'''
+    mutation AcknowledgeStreakReset($timezone: String) {
+      acknowledgeStreakReset(timezone: $timezone) {
+        success
+        message
+        streak {
+          currentStreak
+          longestStreak
+          previousStreak
+          revivalQuotaRemaining
+          lastReadDate
+          isAtRisk
+          canRevive
+          revivalDeadline
+          atRiskSince
+        }
+      }
+    }
+  ''';
+
   static const String _registerDeviceTokenMutation = r'''
     mutation RegisterDeviceToken($token: String!, $platform: String) {
       registerDeviceToken(token: $token, platform: $platform) {
@@ -261,6 +282,27 @@ class NotificationRepository {
     final payload = result.data?['reviveStreak'];
     if (payload is! Map<String, dynamic>) {
       throw ApiException('Respons revival streak kosong.');
+    }
+    return ReviveStreakResult.fromJson(payload);
+  }
+
+  Future<ReviveStreakResult> acknowledgeStreakReset({
+    String? timezone,
+  }) async {
+    final resolvedTimezone =
+        timezone ?? DeviceTimezoneResolver.currentTimezone();
+    final result = await _client.mutate(
+      MutationOptions(
+        document: gql(_acknowledgeStreakResetMutation),
+        variables: {'timezone': resolvedTimezone},
+        fetchPolicy: FetchPolicy.noCache,
+      ),
+    );
+    _throwIfException(result, 'Gagal mengonfirmasi reset streak.');
+
+    final payload = result.data?['acknowledgeStreakReset'];
+    if (payload is! Map<String, dynamic>) {
+      throw ApiException('Respons konfirmasi reset streak kosong.');
     }
     return ReviveStreakResult.fromJson(payload);
   }

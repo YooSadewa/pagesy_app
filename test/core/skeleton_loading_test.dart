@@ -263,6 +263,9 @@ void main() {
           readingSessionRepositoryProvider.overrideWithValue(
             _PendingSessionRepository(),
           ),
+          homeDataProvider.overrideWith(
+            (ref) => Completer<Map<String, dynamic>>().future,
+          ),
         ],
         child: const MaterialApp(home: SessionScreen()),
       ),
@@ -270,6 +273,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(ReadingSessionSkeleton), findsOneWidget);
+    expect(find.byType(AppHeaderSkeleton), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 

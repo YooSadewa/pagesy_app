@@ -61,6 +61,19 @@ const String _getHomeDataQuery = r"""
         seconds_to_streak
         progress_percentage
       }
+      expiredStreakNotice {
+        id
+        type
+        title
+        message
+        isRead
+        createdAt
+        data {
+          previousStreak
+          revivalQuotaRemaining
+          canRevive
+        }
+      }
       unreadNotificationsCount
       readingBooks {
         id

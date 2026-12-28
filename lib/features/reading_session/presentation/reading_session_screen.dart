@@ -9,11 +9,13 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/navigation/app_navigation.dart';
 import '../../../core/utils/timezone_helper.dart';
 import '../../../core/widgets/app_bottom_nav_bar.dart';
+import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_skeleton.dart';
 import '../../../core/widgets/book_status_badge.dart';
 import '../../books/presentation/pages/book_detail_screen.dart';
 import '../../friends/presentation/friends_providers.dart';
 import '../../home/data/home_service.dart';
+import '../../notifications/presentation/notifications_screen.dart';
 import '../../profile/data/profile_repository.dart';
 import '../data/offline_reading_queue_service.dart';
 import '../data/reading_session_manager.dart';
@@ -541,6 +543,12 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     });
 
     final session = _payload?.session;
+    final homeDataAsync = ref.watch(homeDataProvider);
+    final homeData = homeDataAsync.maybeWhen(
+      data: (d) => d,
+      orElse: () => null,
+    );
+    final showHeaderSkeleton = homeDataAsync.isLoading && homeData == null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -549,39 +557,101 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             ? const ReadingSessionSkeleton()
             : RefreshIndicator(
                 color: AppColors.primary,
-                onRefresh: () => _load(autoStart: false),
+                onRefresh: () async {
+                  ref.invalidate(homeDataProvider);
+                  await _load(autoStart: false);
+                },
                 child: _error != null
                     ? SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        child: SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.72,
-                          child: _buildMessage(
-                            _error!,
-                            actionLabel: 'Coba Lagi',
-                            onAction: () => _load(autoStart: false),
-                          ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 12.0,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildTopNavBar(homeData, showHeaderSkeleton),
+                            SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.65,
+                              child: _buildMessage(
+                                _error!,
+                                actionLabel: 'Coba Lagi',
+                                onAction: () => _load(autoStart: false),
+                              ),
+                            ),
+                          ],
                         ),
                       )
                     : session == null
-                    ? _buildBookHistoryView()
+                    ? _buildBookHistoryView(homeData, showHeaderSkeleton)
                     : _isStoppingMode
-                    ? _buildStopSessionView(session)
-                    : _buildActiveSessionView(session),
+                    ? _buildStopSessionView(
+                        session,
+                        homeData,
+                        showHeaderSkeleton,
+                      )
+                    : _buildActiveSessionView(
+                        session,
+                        homeData,
+                        showHeaderSkeleton,
+                      ),
               ),
       ),
       bottomNavigationBar: const AppBottomNavBar(currentTab: MainTab.session),
     );
   }
 
+  Widget _buildTopNavBar(
+    Map<String, dynamic>? homeData,
+    bool showHeaderSkeleton,
+  ) {
+    if (showHeaderSkeleton) {
+      return const AppSkeletonScope(child: AppHeaderSkeleton());
+    }
+
+    final user = homeData?['user'] as Map<String, dynamic>?;
+    final streak = homeData?['streak'] as Map<String, dynamic>?;
+    final username = (user?['username'] ?? user?['name'] ?? '').toString();
+    final avatarPath = user?['avatarPath'] as String?;
+    final streakCount =
+        (streak?['currentStreak'] as num?)?.toInt() ??
+        ReadingSessionManager.instance.currentStreak;
+    final unreadCount =
+        (homeData?['unreadNotificationsCount'] as num?)?.toInt() ?? 0;
+
+    return AppHeader(
+      username: username,
+      streakCount: streakCount,
+      avatarPath: avatarPath,
+      unreadNotificationCount: unreadCount,
+      onNotificationTap: () async {
+        final changed = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        );
+        if (mounted && changed == true) {
+          ref.invalidate(homeDataProvider);
+        }
+      },
+    );
+  }
+
   // --- ACTIVE SESSION VIEW ---
 
-  Widget _buildActiveSessionView(ReadingSession session) {
+  Widget _buildActiveSessionView(
+    ReadingSession session,
+    Map<String, dynamic>? homeData,
+    bool showHeaderSkeleton,
+  ) {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildTopNavBar(homeData, showHeaderSkeleton),
+          const SizedBox(height: 16),
           _buildHeader(context, session),
           const SizedBox(height: 16),
           _buildActiveBookCard(session),
@@ -620,7 +690,11 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
   // --- REDESIGNED STOP SESSION VIEW (ENTER PAGES WHILE TIMER RUNS) ---
 
-  Widget _buildStopSessionView(ReadingSession session) {
+  Widget _buildStopSessionView(
+    ReadingSession session,
+    Map<String, dynamic>? homeData,
+    bool showHeaderSkeleton,
+  ) {
     final isPaused = session.state == ReadingSessionState.paused;
     final isPending = session.state == ReadingSessionState.pendingSummary;
     final enteredEndPage = _resolveEnteredEndPage(session);
@@ -641,6 +715,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildTopNavBar(homeData, showHeaderSkeleton),
+          const SizedBox(height: 16),
           Row(
             children: [
               if (!isPending)
@@ -1062,7 +1138,10 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
   // --- IDLE VIEW: READING HISTORY OF ALL BOOKS ---
 
-  Widget _buildBookHistoryView() {
+  Widget _buildBookHistoryView(
+    Map<String, dynamic>? homeData,
+    bool showHeaderSkeleton,
+  ) {
     final filteredBooks = _bookHistory.where((item) {
       if (_historyStatusFilter == null) return true;
       return item.status.toUpperCase() == _historyStatusFilter;
@@ -1077,6 +1156,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _buildTopNavBar(homeData, showHeaderSkeleton),
+                const SizedBox(height: 16),
                 Row(
                   children: [
                     const Expanded(

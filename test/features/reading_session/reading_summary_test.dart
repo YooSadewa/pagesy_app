@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql_flutter/graphql_flutter.dart' hide NetworkException;
 import 'package:pagesy_frontend/core/error/app_exception.dart';
+import 'package:pagesy_frontend/core/widgets/app_header.dart';
 import 'package:pagesy_frontend/features/home/data/home_service.dart';
 import 'package:pagesy_frontend/features/profile/data/profile_repository.dart';
 import 'package:pagesy_frontend/features/reading_session/data/offline_reading_queue_service.dart';
@@ -208,7 +209,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      expect(find.byType(AppHeader), findsOneWidget);
+      expect(find.text('Halo, budi'), findsOneWidget);
+
       // Tap Hentikan Sesi -> masuk ke form input total halaman sambil stopwatch berjalan
+      await tester.ensureVisible(find.text('Hentikan Sesi'));
       await tester.tap(find.text('Hentikan Sesi'));
       await tester.pumpAndSettle();
 
@@ -278,6 +283,16 @@ void main() {
         ProviderScope(
           overrides: [
             readingSessionRepositoryProvider.overrideWithValue(repo),
+            homeDataProvider.overrideWith(
+              (ref) async => <String, dynamic>{
+                'user': {'id': '1', 'name': 'Budi', 'username': 'budi'},
+                'streak': {'currentStreak': 4},
+                'readingBooks': [],
+                'genreRecommendations': [],
+                'trendRecommendations': [],
+                'unreadNotificationsCount': 2,
+              },
+            ),
           ],
           child: const MaterialApp(home: SessionScreen()),
         ),
@@ -285,6 +300,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      expect(find.byType(AppHeader), findsOneWidget);
+      expect(find.text('Halo, budi'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
       expect(find.text('Atomic Habits'), findsOneWidget);
       expect(find.text('Filosofi Teras'), findsOneWidget);
       expect(find.text('Lanjut Baca'), findsOneWidget);
@@ -387,6 +406,16 @@ void main() {
           overrides: [
             readingSessionRepositoryProvider.overrideWithValue(offlineRepo),
             offlineReadingQueueServiceProvider.overrideWithValue(queueService),
+            homeDataProvider.overrideWith(
+              (ref) async => <String, dynamic>{
+                'user': {'id': '1', 'name': 'Budi', 'username': 'budi'},
+                'streak': {'currentStreak': 4},
+                'readingBooks': [],
+                'genreRecommendations': [],
+                'trendRecommendations': [],
+                'unreadNotificationsCount': 0,
+              },
+            ),
           ],
           child: const MaterialApp(home: SessionScreen()),
         ),
@@ -394,6 +423,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Hentikan Sesi'));
       await tester.tap(find.text('Hentikan Sesi'));
       await tester.pumpAndSettle();
 

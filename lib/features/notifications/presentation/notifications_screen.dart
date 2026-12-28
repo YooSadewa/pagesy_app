@@ -303,15 +303,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                               decoration: BoxDecoration(
                                 color: item.isStreakAtRisk
                                     ? const Color(0xFFFDECE3)
-                                    : const Color(0xFFEFEBE4),
+                                    : (item.isStreakExpired
+                                          ? const Color(0xFFEDE8E2)
+                                          : const Color(0xFFEFEBE4)),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
                                 item.isStreakAtRisk
                                     ? Icons.local_fire_department
-                                    : Icons.notifications_active_outlined,
+                                    : (item.isStreakExpired
+                                          ? Icons.local_fire_department_outlined
+                                          : Icons.notifications_active_outlined),
                                 size: 20,
-                                color: AppColors.primary,
+                                color: item.isStreakExpired
+                                    ? AppColors.textMuted
+                                    : AppColors.primary,
                               ),
                             ),
                             const SizedBox(width: 12),

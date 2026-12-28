@@ -798,6 +798,8 @@ class ReadingSessionSkeleton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
         child: Column(
           children: const [
+            AppHeaderSkeleton(),
+            SizedBox(height: 16),
             Row(
               children: [
                 SkeletonBox(width: 22, height: 22, borderRadius: 6),
